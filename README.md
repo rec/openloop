@@ -1,4 +1,4 @@
-# Openloop
+# 🌀 `openloop`: A simple bilingual static website builder 🌀
 
 An HTML website with a looping video introduction. Click the video to reveal
 French text when the browser's preferred language is French, or English otherwise.
