@@ -127,7 +127,9 @@ def main() -> None:
 
     if os.environ.get("REQUEST_URI") == "/feedback":
         record_feedback(
-            FEEDBACK_PATH, "https://remite.ax.to", "REMITE_FEEDBACK_NO_ACCESS_LOG"
+            FEEDBACK_PATH,
+            "https://remite.ax.to",
+            os.environ.get("REMITE_FEEDBACK_NO_ACCESS_LOG") == "1",
         )
         return
 

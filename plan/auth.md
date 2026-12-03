@@ -131,10 +131,11 @@ the following to the ax.to HTTPS virtual host, validate the Apache config,
 and reload:
 
 ```apache
-SetEnvIfExpr "%{THE_REQUEST} =~ m#^POST /loop/[a-z0-9]+(-[a-z0-9]+)*/feedback[.]cgi HTTP/#" AX_FEEDBACK_NO_ACCESS_LOG=1
+SetEnvIfExpr "%{THE_REQUEST} =~ m#^POST /loop/[a-z0-9]+(-[a-z0-9]+)*/feedback[.]cgi HTTP/#" REDIRECT_STATUS=AX_FEEDBACK_NO_ACCESS_LOG
 ```
 
-Feedback writes are disabled without that flag. Use the player buttons to
+Apache suEXEC passes this server-set variable to the CGI. Feedback writes
+are disabled without that value. Use the player buttons to
 confirm that the show-specific `/home/ax/playback-feedback/<show-name>.jsonl`
 contains only the action and playback position, and that no corresponding
 POST is present in the access logs.

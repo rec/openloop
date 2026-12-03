@@ -18,12 +18,12 @@ def reply(status: str, body: str, content_type: str = "text/plain") -> None:
     print(body)
 
 
-def record_feedback(path: Path, origin: str, logging_flag: str) -> None:
+def record_feedback(path: Path, origin: str, logging_excluded: bool) -> None:
     """Accept an anonymous playback event only on a log-excluded route."""
     if os.environ.get("REQUEST_METHOD") != "POST":
         reply("405 Method Not Allowed", "POST required")
         return
-    if os.environ.get(logging_flag) != "1":
+    if not logging_excluded:
         reply("503 Service Unavailable", "Feedback logging is disabled")
         return
     if os.environ.get("HTTP_ORIGIN") != origin:
@@ -64,7 +64,9 @@ def main() -> None:
         reply("404 Not Found", "Not found")
         return
     path = Path("/home/ax/playback-feedback") / (match[1] + ".jsonl")
-    record_feedback(path, "https://ax.to", "AX_FEEDBACK_NO_ACCESS_LOG")
+    # suEXEC preserves REDIRECT_STATUS and removes custom environment names.
+    logging_excluded = os.environ.get("REDIRECT_STATUS") == "AX_FEEDBACK_NO_ACCESS_LOG"
+    record_feedback(path, "https://ax.to", logging_excluded)
 
 
 if __name__ == "__main__":
