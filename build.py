@@ -83,18 +83,19 @@ class Build(BaseModel, frozen=True):
 
 
 def render_markdown(text: str, page: str) -> str:
-    """Render paragraphs, headings, lists, and inline Markdown links."""
+    """Render paragraphs, headings, lists, links, and audio player embeds."""
     blocks: list[str] = []
     paragraph: list[str] = []
     list_tag = ""
     for line in [*text.splitlines(), ""]:
         heading = re.fullmatch(r"(#{1,6})\s+(.*)", line)
         item = re.fullmatch(r"(\*|\d+\.)\s+(.*)", line)
+        player = re.fullmatch(r"!player\[([a-z0-9]+(?:-[a-z0-9]+)*)\]", line.strip())
         tag = ("ul" if item[1] == "*" else "ol") if item else ""
         if list_tag and list_tag != tag:
             blocks.append(f"</{list_tag}>")
             list_tag = ""
-        if not line.strip() or heading or item:
+        if not line.strip() or heading or item or player:
             if paragraph:
                 blocks.append(f"<p>{render_links(' '.join(paragraph), page)}</p>")
                 paragraph.clear()
@@ -106,6 +107,15 @@ def render_markdown(text: str, page: str) -> str:
                     list_tag = tag
                     blocks.append(f"<{list_tag}>")
                 blocks.append(f"<li>{render_links(item[2], page)}</li>")
+            elif player:
+                slug = player[1]
+                title = slug.replace("-", " ")
+                blocks.append(
+                    '<div class="player-embed"><template>'
+                    f'<iframe src="https://ax.to/loop/{slug}/" '
+                    f'title="{title}"></iframe>'
+                    "</template></div>"
+                )
         else:
             paragraph.append(line.strip())
     return "\n".join(blocks)

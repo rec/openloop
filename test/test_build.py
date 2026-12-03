@@ -45,6 +45,8 @@ continued on another line.
 def test_index_combines_both_languages(
     site: Path, file_regression: FileRegressionFixture
 ) -> None:
+    french = site / "fr/index.md"
+    french.write_text(french.read_text() + "\n!player[size-probe-arch]\nEncore.")
     Build(root=site, sync=False).run()
     file_regression.check((site / "build/index.html").read_text(), extension=".html")
 

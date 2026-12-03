@@ -46,6 +46,13 @@
         padding: 3rem 1.5rem;
       }
 
+      .player-embed iframe {
+        display: block;
+        width: 100%;
+        height: 24rem;
+        border: 0;
+      }
+
       nav {
         display: flex;
         flex-wrap: wrap;
@@ -84,6 +91,8 @@
 <article id="fr/index" lang="fr" hidden>
 <h1>Bienvenue</h1>
 <p>Lire <a href="?histoire" data-page="fr/histoire">l’histoire</a>.</p>
+<div class="player-embed"><template><iframe src="https://ax.to/loop/size-probe-arch/" title="size probe arch"></iframe></template></div>
+<p>Encore.</p>
 <nav aria-label="Pages"><a href="?" data-page="fr/index" aria-current="page">index</a> <a href="mailto:loop@ax.to">contact</a> <a href="https://www.twitch.tv/loopopenloop">stream</a> <a class="language-toggle" href="?" data-page="en/index">.en</a></nav>
 </article>
     </main>
@@ -99,12 +108,24 @@
         intro.setAttribute("aria-label", "À propos d’openLoop");
       }
 
-      function showPage(page, updateUrl = true) {
+      function hidePage() {
         content.hidden = true;
+        for (const frame of content.querySelectorAll(".player-embed > iframe")) {
+          frame.remove();
+        }
+      }
+
+      function showPage(page, updateUrl = true) {
+        if (content !== page) hidePage();
         content = page;
         video.pause();
         intro.hidden = true;
         content.hidden = false;
+        for (const embed of content.querySelectorAll(".player-embed")) {
+          if (!embed.querySelector("iframe")) {
+            embed.append(embed.querySelector("template").content.cloneNode(true));
+          }
+        }
         document.documentElement.lang = content.lang;
         window.scrollTo(0, 0);
         if (updateUrl) {
@@ -115,7 +136,7 @@
       }
 
       function showAnimation(updateUrl = true) {
-        content.hidden = true;
+        hidePage();
         intro.hidden = false;
         video.play();
         if (updateUrl) {
@@ -138,11 +159,8 @@
           showPage(page, false);
           return;
         }
-        if (remembered) {
-          content.hidden = true;
-          content = remembered;
-        }
         showAnimation(false);
+        if (remembered) content = remembered;
       }
 
       window.addEventListener("popstate", restoreUrl);

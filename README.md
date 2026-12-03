@@ -18,6 +18,9 @@ Run `uv run build.py` to generate the site in `build/`, then open
 - Markdown supports paragraphs, `#` through `######` headings, `* item` bullet
   lists, `1. item` numbered lists, and `[label](URL)` links. Put each list item
   on its own line. Relative links to `.md` files become internal navigation.
+- Embed a published recording with `!player[size-probe-arch]` on its own line.
+  Use the last part of the player's URL inside the brackets. The player
+  loads when its section opens and stops when the visitor leaves that section.
 - Put fixed assets in `assets/`. They are copied into `build/` with the same
   relative paths when missing or when their source timestamp is newer.
   The template is excluded from copying.
