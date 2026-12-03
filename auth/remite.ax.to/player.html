@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>$title</title>
   <style>
+    html { overflow-x: clip; }
     body { font: 1rem/1.5 system-ui, sans-serif; padding: 1rem; }
     main { max-width: 35rem; margin: 3rem auto; }
     h1 { overflow-wrap: anywhere; }
@@ -17,7 +18,7 @@
       position: absolute;
       left: 50%;
       top: 50%;
-      border: 2px solid currentColor;
+      border: 8px solid currentColor;
       border-radius: 50%;
       pointer-events: none;
     }
@@ -87,13 +88,14 @@
       const style = Math.floor(Math.random() * 3);
       const rotation = Math.random() * 2 * Math.PI;
       const hue = Math.random() * 360;
+      const scale = 4;
       for (let i = 0; i < 9; i++) {
         const dot = document.createElement("span");
         const angle = rotation + i * 2 * Math.PI / 9;
-        const distance = 24 + Math.random() * 32;
-        const size = 3 + Math.random() * (style === 1 ? 12 : 4);
+        const distance = scale * (24 + Math.random() * 32);
+        const size = scale * (3 + Math.random() * (style === 1 ? 12 : 4));
         const x = Math.cos(angle) * distance;
-        const y = Math.sin(angle) * distance - (style === 1 ? 22 : 0);
+        const y = Math.sin(angle) * distance - (style === 1 ? scale * 22 : 0);
         dot.className = "particle";
         dot.setAttribute("aria-hidden", "true");
         dot.style.color = "hsl(" + (hue + i * 12) + " 75% 42%)";
