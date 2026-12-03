@@ -10,6 +10,7 @@ from pathlib import Path
 from shutil import copy2
 from string import Template
 from tempfile import TemporaryDirectory
+from threading import Lock
 
 import boto3
 import tyro
@@ -18,6 +19,7 @@ from botocore.config import Config
 from nmr.nmr import Nmr
 from pint import get_application_registry
 from pydantic import BaseModel, PositiveInt
+from tqdm import tqdm
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAYER = ROOT / "auth/remite.ax.to"
@@ -63,6 +65,7 @@ class PublishMp3(BaseModel, frozen=True):
             copy2(PLAYER / "playback_feedback.py", cgi)
             cgi.chmod(0o755)
             upload_audio(audio, key)
+            print("Uploading player page...", flush=True)
             subprocess.run(
                 ["rsync", "-av", "--chown=ax:ax", str(project), WEB_ROOT],
                 check=True,
@@ -191,8 +194,14 @@ def encode_mp3(spans: list[MasterSpan], rate: int, bitrate: int, output: Path) -
         str(output),
     ]
     cursor = spans[0].start
+    total_frames = max(s.start + s.count for s in spans) - cursor
     silence = bytes(BLOCK_BYTES)
-    with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
+    with (
+        tqdm(
+            total=total_frames, desc="Encoding MP3", unit="frame", unit_scale=True
+        ) as progress,
+        subprocess.Popen(command, stdin=subprocess.PIPE) as encoder,
+    ):
         assert encoder.stdin is not None
         with encoder.stdin as stream:
             for span in spans:
@@ -200,6 +209,7 @@ def encode_mp3(spans: list[MasterSpan], rate: int, bitrate: int, output: Path) -
                 while gap:
                     chunk = min(gap, BLOCK_BYTES)
                     stream.write(silence[:chunk])
+                    progress.update(chunk // PCM_FRAME_BYTES)
                     gap -= chunk
                 skip = max(0, cursor - span.start)
                 if skip >= span.count:
@@ -229,6 +239,7 @@ def encode_mp3(spans: list[MasterSpan], rate: int, bitrate: int, output: Path) -
                         while block := decoder.stdout.read(BLOCK_BYTES):
                             stream.write(block)
                             remaining -= len(block)
+                            progress.update(len(block) // PCM_FRAME_BYTES)
                     finally:
                         decoder.stdout.close()
                     if decoder.wait() or remaining:
@@ -250,12 +261,22 @@ def upload_audio(audio: Path, key: str) -> None:
     client = boto3.client(
         "s3", config=Config(signature_version="s3v4", s3=addressing), **settings
     )
-    client.upload_file(
-        str(audio),
-        BUCKET,
-        key,
-        ExtraArgs={"ContentType": "audio/mpeg", "ACL": "public-read"},
-    )
+    lock = Lock()
+    with tqdm(
+        total=audio.stat().st_size, desc="Uploading MP3", unit="B", unit_scale=True
+    ) as progress:
+
+        def report_bytes(transferred: int) -> None:
+            with lock:
+                progress.update(transferred)
+
+        client.upload_file(
+            str(audio),
+            BUCKET,
+            key,
+            ExtraArgs={"ContentType": "audio/mpeg", "ACL": "public-read"},
+            Callback=report_bytes,
+        )
     public = boto3.client(
         "s3", config=Config(signature_version=UNSIGNED, s3=addressing), **settings
     )
