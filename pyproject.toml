@@ -9,6 +9,7 @@ dependencies = [
     "pint>=0.26.2",
     "pydantic>=2.13.5",
     "tomlkit>=0.15.1",
+    "tqdm>=4.70.1",
     "tyro>=1.0.16",
 ]
 classifiers = ["Programming Language :: Python :: 3", "Programming Language :: Python :: 3.13", "Programming Language :: Python :: 3.14", "Programming Language :: Python :: 3.15"]
