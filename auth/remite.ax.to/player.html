@@ -4,11 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>$title</title>
+  <script>
+    if (window.self !== window.top) document.documentElement.classList.add("embedded");
+  </script>
   <style>
     html { overflow-x: clip; }
     body { font: 1rem/1.5 system-ui, sans-serif; padding: 1rem; }
     main { max-width: 35rem; margin: 3rem auto; }
     h1 { overflow-wrap: anywhere; }
+    .embedded body { margin: 0; padding: 0; }
+    .embedded main { display: flow-root; max-width: none; margin: 0; }
+    .embedded h1 { margin: 0 0 .75rem; font-size: 1.25rem; line-height: 1.35; }
+    .embedded #status:empty { display: none; }
     audio { width: 100%; }
     .buttons { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
     .buttons button {
@@ -71,6 +78,13 @@
     const like = document.getElementById("like");
     const minimumSkip = Number(audio.dataset.skipMinutes) * 60;
     const preferredUnheard = Number(audio.dataset.unheardMinutes) * 60;
+
+    const frame = window.frameElement;
+    if (frame?.closest(".player-embed")) {
+      new ResizeObserver(([entry]) => {
+        frame.style.height = Math.ceil(entry.contentRect.height) + "px";
+      }).observe(document.querySelector("main"));
+    }
 
     function chooseJump(position, duration, played, minimum, unheard) {
       const start = position + minimum;
