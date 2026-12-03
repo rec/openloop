@@ -1,0 +1,7 @@
+Options +ExecCGI -MultiViews
+DirectoryIndex index.html
+
+<Files "feedback.cgi">
+    SetHandler cgi-script
+    AcceptPathInfo Off
+</Files>

@@ -108,3 +108,33 @@ The CGI user creates `/home/remite/playback-feedback.jsonl` with mode
 and `position_seconds`, measured before any jump. The file is shared by
 the player links. For a meaningful review of a single show, circulate that
 show's link during the review. No recording ID is added to the events.
+
+## Public player feedback on ax.to
+
+`scripts/mp3.py` uploads a public player and a per-show `feedback.cgi`.
+The audio comes directly from Hetzner. In the **ax.to HTTPS virtual host**,
+enable CGI and allow the project's `.htaccess` directives. Create
+`/home/ax/playback-feedback` outside the web root with mode `0700` and owner
+`ax`. Run the CGI as `ax` so it can write there.
+
+In every applicable access log directive for ax.to, preserve the current
+log path and format and exclude feedback POSTs. For example:
+
+```apache
+CustomLog /path/to/existing/access.log combined "expr=%{THE_REQUEST} !~ m#^POST /loop/[a-z0-9]+(-[a-z0-9]+)*/feedback[.]cgi HTTP/#"
+```
+
+Apply the exclusion to any applicable `GlobalLog`, unconditional
+`TransferLog`, proxy or audit logs as described for remite above. Once you've
+confirmed that a POST to a show's endpoint is absent from those logs, add
+the following to the ax.to HTTPS virtual host, validate the Apache config,
+and reload:
+
+```apache
+SetEnvIfExpr "%{THE_REQUEST} =~ m#^POST /loop/[a-z0-9]+(-[a-z0-9]+)*/feedback[.]cgi HTTP/#" AX_FEEDBACK_NO_ACCESS_LOG=1
+```
+
+Feedback writes are disabled without that flag. Use the player buttons to
+confirm that the show-specific `/home/ax/playback-feedback/<show-name>.jsonl`
+contains only the action and playback position, and that no corresponding
+POST is present in the access logs.

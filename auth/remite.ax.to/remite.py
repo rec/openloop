@@ -1,7 +1,6 @@
 #!/home/remite/venv/bin/python
 """Authenticate a request through Apache and redirect it to Hetzner media."""
 
-import json
 import os
 import sys
 from html import escape
@@ -14,6 +13,7 @@ from urllib.parse import quote, unquote, urlsplit
 import boto3
 from botocore.client import BaseClient
 from botocore.config import Config
+from playback_feedback import record_feedback, reply
 
 CONFIG_PATH = Path("/home/remite/remite_config.py")
 FEEDBACK_PATH = Path("/home/remite/playback-feedback.jsonl")
@@ -101,60 +101,15 @@ def requested_key() -> str | None:
     return key
 
 
-def reply(status: str, body: str, content_type: str = "text/plain") -> None:
-    """Return a CGI response."""
-    print(f"Status: {status}")
-    print(f"Content-Type: {content_type}; charset=utf-8")
-    print("Cache-Control: no-store")
-    print("Referrer-Policy: no-referrer")
-    print()
-    print(body)
-
-
 def playback_page(config: ModuleType, key: str) -> str:
     """Render a player that fetches the media directly from Hetzner."""
     return Template(PLAYER_TEMPLATE.read_text()).substitute(
         title=escape(PurePosixPath(key).name),
         source=escape(presigned_url(config, key, expires_in=12 * 60 * 60)),
+        feedback="/feedback",
         skip_minutes=int(getattr(config, "MINIMUM_SKIP_MINUTES", 10)),
         unheard_minutes=int(getattr(config, "PREFERRED_UNHEARD_MINUTES", 10)),
     )
-
-
-def record_feedback() -> None:
-    """Accept an anonymous playback event only on the log-excluded route."""
-    if os.environ.get("REQUEST_METHOD") != "POST":
-        reply("405 Method Not Allowed", "POST required")
-        return
-    if os.environ.get("REMITE_FEEDBACK_NO_ACCESS_LOG") != "1":
-        reply("503 Service Unavailable", "Feedback logging is disabled")
-        return
-    if os.environ.get("HTTP_ORIGIN") != "https://remite.ax.to":
-        reply("403 Forbidden", "Forbidden")
-        return
-    size = os.environ.get("CONTENT_LENGTH", "")
-    if len(size) > 3 or not size.isascii() or not size.isdecimal():
-        reply("400 Bad Request", "Invalid feedback")
-        return
-    try:
-        event = json.loads(sys.stdin.buffer.read(int(size)))
-    except (ValueError, RecursionError):
-        reply("400 Bad Request", "Invalid feedback")
-        return
-    if (
-        not isinstance(event, dict)
-        or event.keys() != {"action", "position_seconds"}
-        or event["action"] not in ("like", "dislike", "skip")
-        or type(event["position_seconds"]) is not int
-        or not 0 <= event["position_seconds"] <= 2**31 - 1
-    ):
-        reply("400 Bad Request", "Invalid feedback")
-        return
-    line = (json.dumps(event, separators=(",", ":")) + "\n").encode()
-    fd = os.open(FEEDBACK_PATH, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-    with os.fdopen(fd, "wb", buffering=0) as stream:
-        stream.write(line)
-    reply("200 OK", "Recorded")
 
 
 def main() -> None:
@@ -171,7 +126,9 @@ def main() -> None:
         return
 
     if os.environ.get("REQUEST_URI") == "/feedback":
-        record_feedback()
+        record_feedback(
+            FEEDBACK_PATH, "https://remite.ax.to", "REMITE_FEEDBACK_NO_ACCESS_LOG"
+        )
         return
 
     if not key:

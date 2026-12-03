@@ -197,6 +197,7 @@ class Deploy(BaseModel, frozen=True):
                 "--chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r",
                 str(auth / "remite.ax.to/.htaccess"),
                 str(auth / "remite.ax.to/player.html"),
+                str(auth / "remite.ax.to/playback_feedback.py"),
                 f"{self.remote}:/home/remite/public_html/",
             ]
         )

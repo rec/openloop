@@ -27,6 +27,7 @@
   <main>
     <h1>$title</h1>
     <audio controls loop preload="metadata" src="$source"
+           data-feedback="$feedback"
            data-skip-minutes="$skip_minutes" data-unheard-minutes="$unheard_minutes"></audio>
     <div class="buttons">
       <button id="like" disabled>Thumbs up</button>
@@ -118,7 +119,7 @@
     function act(action) {
       const position = audio.currentTime;
       status.textContent = "";
-      fetch("/feedback", {
+      fetch(audio.dataset.feedback, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, position_seconds: Math.floor(position) }),

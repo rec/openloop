@@ -28,3 +28,23 @@ Run `uv run build.py` to generate the site in `build/`, then open
 
 Run `uv run build.py --sync` to build and then upload the generated site over SSH
 to `root@server.swirly.com:~ax/public_html/loop/`, with owner and group `ax:ax`.
+
+To publish a recorded session, install FFmpeg with `libmp3lame` and use:
+
+```sh
+uv run scripts/mp3.py /path/to/recs/session --bitrate 160
+```
+
+The command names the show from the session's UTC start time using nmr,
+encodes the master audio locally with silence between recordings, and uploads
+the MP3 to the public `axto` Hetzner bucket using your existing AWS credentials.
+It publishes the player separately at `https://ax.to/loop/<show-name>`.
+The bitrate defaults to 160 kbps. Only the MP3 and player files are uploaded.
+
+The input is a recs session directory containing `session-record.jsonl` and its
+master audio files. The command uses a named master/main track if available,
+or the highest stereo channel pair on an unnamed mixer. It requires one
+unambiguous master stream using one sample clock. It joins master recordings in
+sample order, trims repeated overlap, and starts at the first master sample.
+See [public player setup](plan/auth.md#public-player-feedback-on-axto) for the
+one-time Apache setup needed for feedback.
