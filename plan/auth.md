@@ -37,7 +37,7 @@ After confirmation, it:
    existing object private.
 3. Enables Apache CGI support if necessary and installs `boto3` in
    `/home/remite/venv`.
-4. Uploads the CGI and its `.htaccess`, writes the server-only Hetzner
+4. Uploads the CGI, player, and `.htaccess`, writes the server-only Hetzner
    configuration with mode `0600`, and creates `/home/remite/.htpasswd` from
    the group passwords.
 
@@ -62,3 +62,49 @@ The credentials used by the redirector can read the bucket. Put the bucket in
 a dedicated Hetzner project if its other buckets should not share that access.
 A person who knows a group password can share it; this is deliberately easy to
 use, rather than individual identity authentication.
+
+## MP3 review player
+
+Open a group's directory and use **Listen** beside an MP3. The same link can be
+shared with people who have that group's password. For example, append
+`?play` to `https://remite.ax.to/totm/show.mp3`. Upload the MP3 with content
+type `audio/mpeg` and no attachment disposition. The player gets a fresh
+12-hour signed URL on each page load and seeks and streams directly from
+Hetzner. Ordinary download links still expire after five minutes.
+
+To adjust the jump, set `MINIMUM_SKIP_MINUTES` and
+`PREFERRED_UNHEARD_MINUTES` to nonnegative whole minutes in
+`/home/remite/remite_config.py` on the server after deployment. Both default
+to 10. The player uses the media element's played ranges for the current page
+session. Thumbs-down and Randomize both jump, while thumbs-up plays a short
+animation and leaves playback alone.
+
+Before enabling feedback, edit the **remite HTTPS virtual host** in Virtualmin.
+For each applicable `CustomLog` directive, retain its existing path and
+format and exclude the exact feedback request. For example:
+
+```apache
+CustomLog /path/to/existing/access.log combined "expr=%{THE_REQUEST} !~ m#^POST /feedback HTTP/#"
+```
+
+Apply the same exclusion to any applicable `GlobalLog`, or equivalent
+logging rule, and replace any unconditional `TransferLog` for this host.
+Check any proxy or request audit logs ahead of Apache as well. Test the
+exclusion before enabling writes. Then add this setting inside the same
+HTTPS virtual host:
+
+```apache
+SetEnv REMITE_FEEDBACK_NO_ACCESS_LOG 1
+```
+
+Validate with `apachectl configtest` before reloading Apache. The CGI refuses
+feedback writes while the setting is absent. After enabling, use the buttons
+and check that the feedback log receives the events and the access logs
+contain no corresponding POST entries. Apache's `CustomLog` exclusion
+belongs in the virtual host configuration, outside `.htaccess`.
+
+The CGI user creates `/home/remite/playback-feedback.jsonl` with mode
+`0600`. Each line contains only `action` (`like`, `dislike`, or `skip`)
+and `position_seconds`, measured before any jump. The file is shared by
+the player links. For a meaningful review of a single show, circulate that
+show's link during the review. No recording ID is added to the events.

@@ -196,6 +196,7 @@ class Deploy(BaseModel, frozen=True):
                 "--chown=remite:remite",
                 "--chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r",
                 str(auth / "remite.ax.to/.htaccess"),
+                str(auth / "remite.ax.to/player.html"),
                 f"{self.remote}:/home/remite/public_html/",
             ]
         )
@@ -282,7 +283,7 @@ class Deploy(BaseModel, frozen=True):
         print(f"Hetzner: create {S3_BUCKET} in {S3_REGION} at {S3_ENDPOINT} if needed")
         print(f"Hetzner: make {S3_BUCKET} and its objects private")
         print("Server: enable Apache CGI support if needed, then install boto3")
-        print("Server: upload the CGI and Apache configuration")
+        print("Server: upload the CGI, MP3 player, and Apache configuration")
         print("Server: write the server-only Hetzner configuration")
         print("Server: replace Apache accounts for " + ", ".join(groups))
 

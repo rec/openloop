@@ -1,11 +1,13 @@
 import os
 from contextlib import redirect_stdout
 from importlib.util import module_from_spec, spec_from_file_location
-from io import StringIO
+from io import BytesIO, StringIO, TextIOWrapper
 from pathlib import Path
 from types import ModuleType
 from typing import Protocol, cast
 from unittest.mock import Mock, patch
+
+import pytest
 
 
 class Remite(Protocol):
@@ -158,3 +160,87 @@ def test_nested_directory_links_back_to_parent() -> None:
     client.get_paginator.return_value.paginate.assert_called_once_with(
         Bucket="axto-private", Prefix="totm/live/", Delimiter="/"
     )
+
+
+def test_mp3_player_uses_a_session_length_direct_hetzner_url() -> None:
+    remite = load_remite()
+    config = ModuleType("config")
+    config.__dict__.update({"PREFIXES": {"totm": "totm/"}, "S3_BUCKET": "tapes"})
+    client = Mock()
+    client.generate_presigned_url.return_value = "https://s3.example/show.mp3?a=1&b=2"
+    output = StringIO()
+    with (
+        patch.object(remite, "load_config", return_value=config),
+        patch.object(remite, "s3_client", return_value=client),
+        patch.dict(
+            os.environ,
+            {
+                "REMOTE_USER": "totm",
+                "REQUEST_URI": "/totm/show.mp3?play",
+                "QUERY_STRING": "play",
+            },
+        ),
+        redirect_stdout(output),
+    ):
+        remite.main()
+
+    page = output.getvalue()
+    assert "Status: 200 OK" in page
+    assert 'src="https://s3.example/show.mp3?a=1&amp;b=2"' in page
+    assert all(f'id="{a}"' in page for a in ("like", "dislike", "skip"))
+    client.generate_presigned_url.assert_called_once_with(
+        "get_object",
+        Params={"Bucket": "tapes", "Key": "totm/show.mp3"},
+        ExpiresIn=43200,
+    )
+
+
+@pytest.mark.parametrize(
+    ("logging_excluded", "body", "status"),
+    [
+        ("1", b'{"action":"like","position_seconds":123}', "200 OK"),
+        ("1", b'{"action":"dislike","position_seconds":123}', "200 OK"),
+        ("1", b'{"action":"skip","position_seconds":123}', "200 OK"),
+        (
+            "1",
+            b'{"action":"skip","position_seconds":123,"user":"totm"}',
+            "400 Bad Request",
+        ),
+        ("0", b'{"action":"skip","position_seconds":123}', "503 Service Unavailable"),
+    ],
+)
+def test_feedback_stores_only_anonymous_events_when_access_logging_is_excluded(
+    tmp_path: Path, logging_excluded: str, body: bytes, status: str
+) -> None:
+    remite = load_remite()
+    config = ModuleType("config")
+    config.__dict__["PREFIXES"] = {"totm": "totm/"}
+    feedback = tmp_path / "feedback.jsonl"
+    output = StringIO()
+    with (
+        patch.object(remite, "load_config", return_value=config),
+        patch.object(remite, "FEEDBACK_PATH", feedback),
+        patch.dict(
+            os.environ,
+            {
+                "REMOTE_USER": "totm",
+                "REQUEST_URI": "/feedback",
+                "REQUEST_METHOD": "POST",
+                "CONTENT_LENGTH": str(len(body)),
+                "HTTP_ORIGIN": "https://remite.ax.to",
+                "REMOTE_ADDR": "203.0.113.10",
+                "REMITE_FEEDBACK_NO_ACCESS_LOG": logging_excluded,
+            },
+        ),
+        patch("sys.stdin", TextIOWrapper(BytesIO(body))),
+        redirect_stdout(output),
+    ):
+        remite.main()
+
+    assert f"Status: {status}" in output.getvalue()
+    if status == "200 OK":
+        assert feedback.read_bytes() == body + b"\n"
+        if os.name == "posix":
+            assert feedback.stat().st_mode & 0o777 == 0o600
+    else:
+        assert not feedback.exists()

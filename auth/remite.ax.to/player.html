@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>$title</title>
+  <style>
+    body { font: 1rem/1.5 system-ui, sans-serif; padding: 1rem; }
+    main { max-width: 35rem; margin: 3rem auto; }
+    h1 { overflow-wrap: anywhere; }
+    audio { width: 100%; }
+    .buttons { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+    button { font: inherit; padding: .5rem .75rem; }
+    #like { position: relative; }
+    #like.reward { box-shadow: inset 0 0 0 2px #187752; }
+    .particle {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      border: 2px solid currentColor;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>$title</h1>
+    <audio controls loop preload="metadata" src="$source"
+           data-skip-minutes="$skip_minutes" data-unheard-minutes="$unheard_minutes"></audio>
+    <div class="buttons">
+      <button id="like" disabled>Thumbs up</button>
+      <button id="dislike" disabled>Thumbs down</button>
+      <button id="skip" disabled>Randomize</button>
+    </div>
+    <p id="status" role="status"></p>
+  </main>
+  <script>
+    const audio = document.querySelector("audio");
+    const status = document.getElementById("status");
+    const like = document.getElementById("like");
+    const minimumSkip = Number(audio.dataset.skipMinutes) * 60;
+    const preferredUnheard = Number(audio.dataset.unheardMinutes) * 60;
+
+    function chooseJump(position, duration, played, minimum, unheard) {
+      const start = position + minimum;
+      const end = position + duration;
+      if (start >= end) return null;
+
+      // Work on an unwrapped timeline. A heard interval also excludes the
+      // preceding unheard margin, so the listener gets a fresh stretch.
+      const blocked = [];
+      for (let i = 0; i < played.length; i++) {
+        for (let lap = 0; lap <= 2; lap++) {
+          const left = Math.max(start, played.start(i) + lap * duration - unheard);
+          const right = Math.min(end, played.end(i) + lap * duration);
+          if (left < right) blocked.push([left, right]);
+        }
+      }
+      blocked.sort((a, b) => a[0] - b[0]);
+      const gaps = [];
+      let cursor = start;
+      for (const [left, right] of blocked) {
+        if (cursor < left) gaps.push([cursor, left]);
+        cursor = Math.max(cursor, right);
+      }
+      if (cursor < end) gaps.push([cursor, end]);
+      if (!gaps.length) gaps.push([start, end]);
+
+      // Weight by gap length so every eligible second is equally likely.
+      const total = gaps.reduce((sum, [left, right]) => sum + right - left, 0);
+      let offset = Math.random() * total;
+      for (const [left, right] of gaps) {
+        if (offset < right - left) return (left + offset) % duration;
+        offset -= right - left;
+      }
+      return gaps.at(-1)[0] % duration;
+    }
+
+    function reward() {
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        like.classList.add("reward");
+        setTimeout(() => like.classList.remove("reward"), 500);
+        return;
+      }
+      const style = Math.floor(Math.random() * 3);
+      const rotation = Math.random() * 2 * Math.PI;
+      const hue = Math.random() * 360;
+      for (let i = 0; i < 9; i++) {
+        const dot = document.createElement("span");
+        const angle = rotation + i * 2 * Math.PI / 9;
+        const distance = 24 + Math.random() * 32;
+        const size = 3 + Math.random() * (style === 1 ? 12 : 4);
+        const x = Math.cos(angle) * distance;
+        const y = Math.sin(angle) * distance - (style === 1 ? 22 : 0);
+        dot.className = "particle";
+        dot.setAttribute("aria-hidden", "true");
+        dot.style.color = "hsl(" + (hue + i * 12) + " 75% 42%)";
+        dot.style.width = dot.style.height = size + "px";
+        if (style === 2) dot.style.backgroundColor = "currentColor";
+        like.append(dot);
+        const animation = dot.animate([
+          { transform: "translate(-50%, -50%) scale(.25)" },
+          {
+            transform: "translate(" + (style === 0 ? -y / 3 : x / 2) + "px, " +
+              (style === 0 ? x / 3 : y / 2) + "px)"
+          },
+          { transform: "translate(" + x + "px, " + y + "px) scale(1.3)", opacity: 0 }
+        ], { duration: 420 + Math.random() * 240, easing: "ease-out" });
+        animation.onfinish = () => dot.remove();
+      }
+    }
+
+    function reportFailure() {
+      status.textContent = "Could not save your feedback.";
+    }
+
+    function act(action) {
+      const position = audio.currentTime;
+      status.textContent = "";
+      fetch("/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, position_seconds: Math.floor(position) }),
+        keepalive: true
+      }).then(response => {
+        if (!response.ok) reportFailure();
+      }, reportFailure);
+      if (action === "like") {
+        reward();
+        return;
+      }
+      const target = chooseJump(
+        position, audio.duration, audio.played, minimumSkip,
+        Math.min(preferredUnheard, audio.duration)
+      );
+      if (target === null) {
+        status.textContent = "This recording is too short for the configured jump.";
+      } else {
+        audio.currentTime = target;
+      }
+    }
+
+    audio.addEventListener("loadedmetadata", () => {
+      if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+      const start = audio.duration > 900 ? 600 : 0;
+      const end = audio.duration > 900 ? audio.duration - 300 : audio.duration;
+      audio.currentTime = start + Math.random() * (end - start);
+      for (const button of document.querySelectorAll(".buttons button")) button.disabled = false;
+    }, { once: true });
+
+    for (const action of ["like", "dislike", "skip"]) {
+      document.getElementById(action).addEventListener("click", () => act(action));
+    }
+  </script>
+</body>
+</html>
