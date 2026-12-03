@@ -7,7 +7,7 @@ from struct import unpack
 
 import pytest
 
-from scripts.mp3 import encode_mp3, read_master
+from scripts.mp3 import encode_mp3, read_master, read_session_identity
 
 
 @pytest.mark.skipif(which("ffmpeg") is None, reason="FFmpeg is required to encode MP3")
@@ -40,8 +40,11 @@ def test_published_audio_uses_master_and_preserves_a_gap(tmp_path: Path) -> None
     (tmp_path / "session-record.jsonl").write_text(
         "".join(json.dumps(r) + "\n" for r in records)
     )
-    title, sample_rate, spans = read_master(tmp_path)
-    assert title == "size probe arch"
+    assert read_session_identity(tmp_path) == (
+        "size probe arch",
+        "2026-11-28T16:45:03.454Z",
+    )
+    sample_rate, spans = read_master(tmp_path)
     output = tmp_path / "show.mp3"
     encode_mp3(spans, sample_rate, 160, output)
 

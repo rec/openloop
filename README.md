@@ -40,6 +40,8 @@ encodes the master audio locally with silence between recordings, and uploads
 the MP3 to the public `axto` Hetzner bucket using your existing AWS credentials.
 It publishes the player separately at `https://ax.to/loop/<show-name>`.
 The bitrate defaults to 160 kbps. Only the MP3 and player files are uploaded.
+To refresh an already published player's HTML without re-encoding or uploading
+its MP3, run the same command with `--player-only`.
 
 The input is a recs session directory containing `session-record.jsonl` and its
 master audio files. The command uses a named master/main track if available,

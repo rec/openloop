@@ -35,39 +35,51 @@ class PublishMp3(BaseModel, frozen=True):
     session_directory: tyro.conf.Positional[Path]
     bitrate: PositiveInt = 160
     """Constant MP3 bitrate in kilobits per second."""
+    player_only: bool = False
+    """Refresh only the HTML for an already published session."""
 
     def run(self) -> None:
-        title, rate, spans = read_master(self.session_directory.resolve())
+        session = self.session_directory.resolve()
+        title, recorded_at = read_session_identity(session)
         slug = title.replace(" ", "-")
         if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
             raise ValueError(f"Cannot use {title!r} as a project directory")
         key = f"loop/{slug}/{slug}.mp3"
         source = f"https://{BUCKET}.{ENDPOINT}/{key}"
-        print(f"Encoding {title}...", flush=True)
+        date = datetime.fromisoformat(recorded_at).astimezone(UTC).strftime("%Y/%m/%d")
         with TemporaryDirectory() as directory:
             work = Path(directory)
-            audio = work / f"{slug}.mp3"
-            encode_mp3(spans, rate, self.bitrate, audio)
-
             project = work / slug
             project.mkdir(mode=0o755)
-            (project / "index.html").write_text(
+            page = project / "index.html"
+            page.write_text(
                 Template((PLAYER / "player.html").read_text()).substitute(
-                    title=escape(title),
+                    title=escape(f"{date} - {title}"),
+                    heading=escape(f"{title} - {recorded_at}"),
                     source=escape(source),
                     feedback=f"/loop/{slug}/feedback.cgi",
                     skip_minutes=10,
                     unheard_minutes=10,
-                )
+                ),
+                encoding="utf-8",
             )
-            copy2(ROOT / "auth/ax.to/player.htaccess", project / ".htaccess")
-            cgi = project / "feedback.cgi"
-            copy2(PLAYER / "playback_feedback.py", cgi)
-            cgi.chmod(0o755)
-            upload_audio(audio, key)
+            if self.player_only:
+                verify_public_audio(key)
+                files, destination = page, WEB_ROOT + slug + "/"
+            else:
+                print(f"Encoding {title}...", flush=True)
+                rate, spans = read_master(session)
+                audio = work / f"{slug}.mp3"
+                encode_mp3(spans, rate, self.bitrate, audio)
+                copy2(ROOT / "auth/ax.to/player.htaccess", project / ".htaccess")
+                cgi = project / "feedback.cgi"
+                copy2(PLAYER / "playback_feedback.py", cgi)
+                cgi.chmod(0o755)
+                upload_audio(audio, key)
+                files, destination = project, WEB_ROOT
             print("Uploading player page...", flush=True)
             subprocess.run(
-                ["rsync", "-av", "--chown=ax:ax", str(project), WEB_ROOT],
+                ["rsync", "-av", "--chown=ax:ax", str(files), destination],
                 check=True,
             )
         print(f"https://ax.to/loop/{slug}")
@@ -93,19 +105,23 @@ class MasterSpan(AudioSpan, frozen=True):
     path: Path
 
 
-def read_master(session: Path) -> tuple[str, int, list[MasterSpan]]:
+def read_session_identity(session: Path) -> tuple[str, str]:
+    """Name the first event in UTC and keep its full timestamp for display."""
+    with (session / "session-record.jsonl").open(encoding="utf-8") as journal:
+        recorded_at = json.loads(next(journal))["started_at"]
+    started = datetime.fromisoformat(recorded_at)
+    if started.tzinfo is None:
+        raise ValueError("The session start must include its UTC offset")
+    timestamp = started.astimezone(UTC).replace(tzinfo=None).isoformat("T", "seconds")
+    title = Nmr().encode(timestamp, "datetime", scope="").truename
+    return title, recorded_at
+
+
+def read_master(session: Path) -> tuple[int, list[MasterSpan]]:
     """Read the recorded native frame positions and select one master stream."""
     starts: dict[tuple[str, str], AudioRecord] = {}
     finishes: dict[tuple[str, str], dict[str, object]] = {}
     with (session / "session-record.jsonl").open(encoding="utf-8") as journal:
-        header = json.loads(next(journal))
-        started = datetime.fromisoformat(header["started_at"])
-        if started.tzinfo is None:
-            raise ValueError("The session start must include its UTC offset")
-        timestamp = (
-            started.astimezone(UTC).replace(tzinfo=None).isoformat("T", "seconds")
-        )
-        title = Nmr().encode(timestamp, "datetime", scope="").truename
         for line in journal:
             event = json.loads(line)
             if "clock_id" not in event:
@@ -166,7 +182,7 @@ def read_master(session: Path) -> tuple[str, int, list[MasterSpan]]:
         spans.extend(MasterSpan.model_validate({"path": path, **p}) for p in parts)
     if not spans:
         raise ValueError("The master recordings contain no audio")
-    return title, rate, sorted(spans, key=lambda s: s.start)
+    return rate, sorted(spans, key=lambda s: s.start)
 
 
 def encode_mp3(spans: list[MasterSpan], rate: int, bitrate: int, output: Path) -> None:
@@ -253,13 +269,11 @@ def encode_mp3(spans: list[MasterSpan], rate: int, bitrate: int, output: Path) -
 
 def upload_audio(audio: Path, key: str) -> None:
     """Publish the MP3 and check that unsigned ranged playback can reach it."""
-    settings = {
-        "endpoint_url": f"https://{ENDPOINT}",
-        "region_name": REGION,
-    }
-    addressing = {"addressing_style": "virtual"}
     client = boto3.client(
-        "s3", config=Config(signature_version="s3v4", s3=addressing), **settings
+        "s3",
+        endpoint_url=f"https://{ENDPOINT}",
+        region_name=REGION,
+        config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}),
     )
     lock = Lock()
     with tqdm(
@@ -277,8 +291,16 @@ def upload_audio(audio: Path, key: str) -> None:
             ExtraArgs={"ContentType": "audio/mpeg", "ACL": "public-read"},
             Callback=report_bytes,
         )
+    verify_public_audio(key)
+
+
+def verify_public_audio(key: str) -> None:
+    """Verify that the existing MP3 supports direct, unsigned seeking."""
     public = boto3.client(
-        "s3", config=Config(signature_version=UNSIGNED, s3=addressing), **settings
+        "s3",
+        endpoint_url=f"https://{ENDPOINT}",
+        region_name=REGION,
+        config=Config(signature_version=UNSIGNED, s3={"addressing_style": "virtual"}),
     )
     response = public.get_object(Bucket=BUCKET, Key=key, Range="bytes=0-0")
     response["Body"].close()
