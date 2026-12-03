@@ -25,3 +25,6 @@ dev = [
     "ruff>=0.17.6",
     "ty>=1.0.0",
 ]
+
+[tool.uv]
+exclude-newer-package = { nmr = "2026-12-04T00:00:00Z", ty = "2026-12-03T00:00:00Z" }
