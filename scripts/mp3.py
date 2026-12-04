@@ -353,7 +353,7 @@ def render_waveform(audio: Path, duration: float, output: Path) -> None:
         f'viewBox="0 0 {len(peaks)} 100" preserveAspectRatio="none">'
         f'<path d="M0 50H{len(peaks)}" stroke="#d3d9d7" '
         'vector-effect="non-scaling-stroke"/>'
-        f'<path d="{path}" stroke="#47635d" stroke-width="1"/></svg>\n',
+        f'<path d="{path}" stroke="#000" stroke-width="1"/></svg>\n',
         encoding="utf-8",
     )
 
