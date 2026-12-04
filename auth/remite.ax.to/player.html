@@ -24,16 +24,14 @@
     audio { width: 100%; }
     .waveform { position: relative; margin-bottom: .75rem; }
     .waveform img { display: block; width: 100%; height: 4rem; }
-    .waveform-vote {
+    .waveform-votes {
       position: absolute;
-      top: 0;
-      bottom: 0;
-      width: 1px;
-      transform: translateX(-50%);
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
       pointer-events: none;
     }
-    .vote-like { background: #00ff00; }
-    .vote-dislike { background: #ff0000; }
     .waveform input {
       appearance: none;
       position: absolute;
@@ -91,7 +89,7 @@
     <h1>$heading</h1>
     <div class="waveform" data-src="$waveform" hidden>
       <img alt="">
-      <div class="waveform-votes" aria-hidden="true"></div>
+      <canvas class="waveform-votes" aria-hidden="true"></canvas>
       <input type="range" min="0" step="any" value="0" aria-label="Seek in recording" disabled>
     </div>
     <audio controls loop preload="metadata" src="$source"
@@ -143,6 +141,8 @@
     const waveform = document.querySelector(".waveform");
     const waveformImage = waveform.querySelector("img");
     const voteMarks = waveform.querySelector(".waveform-votes");
+    const voteContext = voteMarks.getContext("2d");
+    const votes = [];
     const playhead = waveform.querySelector("input");
 
     if (waveform.dataset.src) {
@@ -150,6 +150,8 @@
       waveformImage.src = waveform.dataset.src;
       audio.addEventListener("timeupdate", () => { playhead.value = audio.currentTime; });
       playhead.addEventListener("input", () => { audio.currentTime = playhead.valueAsNumber; });
+      new ResizeObserver(resizeVoteMarks).observe(waveform);
+      window.addEventListener("resize", resizeVoteMarks);
     }
 
     const frame = window.frameElement;
@@ -233,13 +235,25 @@
       status.textContent = "Could not save your feedback.";
     }
 
+    function resizeVoteMarks() {
+      const { width, height } = voteMarks.getBoundingClientRect();
+      voteMarks.width = Math.round(width * window.devicePixelRatio);
+      voteMarks.height = Math.round(height * window.devicePixelRatio);
+      for (const [action, position] of votes) paintVote(action, position);
+    }
+
+    function paintVote(action, position) {
+      if (!voteContext || !voteMarks.width) return;
+      const pixel = Math.round(position / audio.duration * (voteMarks.width - 1));
+      voteContext.fillStyle = action === "like" ? "#00ff00" : "#ff0000";
+      voteContext.fillRect(pixel, 0, 1, voteMarks.height);
+    }
+
     function markVote(action, position) {
       if (!waveform.dataset.src || (action !== "like" && action !== "dislike")) return;
       if (!Number.isInteger(position) || position < 0 || position > audio.duration) return;
-      const mark = document.createElement("span");
-      mark.className = "waveform-vote vote-" + action;
-      mark.style.left = (position / audio.duration * 100) + "%";
-      voteMarks.append(mark);
+      votes.push([action, position]);
+      paintVote(action, position);
     }
 
     function act(action) {
