@@ -8,7 +8,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path, PurePosixPath
 from string import Template
 from types import ModuleType
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import boto3
 from botocore.client import BaseClient
@@ -146,7 +146,8 @@ def main() -> None:
         reply("200 OK", directory_index(config, key, prefix), "text/html")
         return
 
-    if key.lower().endswith(".mp3") and os.environ.get("QUERY_STRING") == "play":
+    query = parse_qs(os.environ.get("QUERY_STRING", ""), keep_blank_values=True)
+    if key.lower().endswith(".mp3") and "play" in query:
         reply("200 OK", playback_page(config, key), "text/html")
         return
 

@@ -164,7 +164,8 @@ def test_nested_directory_links_back_to_parent() -> None:
     )
 
 
-def test_mp3_player_uses_a_session_length_direct_hetzner_url() -> None:
+@pytest.mark.parametrize("query", ["play", "play=&t=1:23:45"])
+def test_mp3_player_uses_a_session_length_direct_hetzner_url(query: str) -> None:
     remite = load_remite()
     config = ModuleType("config")
     config.__dict__.update({"PREFIXES": {"totm": "totm/"}, "S3_BUCKET": "tapes"})
@@ -178,8 +179,8 @@ def test_mp3_player_uses_a_session_length_direct_hetzner_url() -> None:
             os.environ,
             {
                 "REMOTE_USER": "totm",
-                "REQUEST_URI": "/totm/show.mp3?play",
-                "QUERY_STRING": "play",
+                "REQUEST_URI": f"/totm/show.mp3?{query}",
+                "QUERY_STRING": query,
             },
         ),
         redirect_stdout(output),
