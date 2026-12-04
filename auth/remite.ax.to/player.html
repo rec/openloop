@@ -236,7 +236,7 @@
       url.search += (url.search ? "&" : "?") + "t=" + [hours, minutes, seconds].join(":");
       try {
         await navigator.clipboard.writeText(url.href);
-        status.textContent = "Link copied.";
+        status.textContent = "copi";
       } catch {
         status.textContent = "Could not copy the link.";
       }
