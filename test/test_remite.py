@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 from contextlib import redirect_stdout
@@ -247,3 +248,35 @@ def test_feedback_stores_only_anonymous_events_when_access_logging_is_excluded(
             assert feedback.stat().st_mode & 0o777 == 0o600
     else:
         assert not feedback.exists()
+
+
+@pytest.mark.parametrize("has_votes", [False, True])
+def test_public_feedback_returns_only_the_requested_shows_thumb_votes(
+    tmp_path: Path, has_votes: bool
+) -> None:
+    load_remite()
+    feedback = sys.modules["playback_feedback"]
+    like = {"action": "like", "position_seconds": 108}
+    dislike = {"action": "dislike", "position_seconds": 503}
+    (tmp_path / "other-show.jsonl").write_text(json.dumps(like) + "\n")
+    if has_votes:
+        rows = [like, {"action": "skip", "position_seconds": 230}, dislike]
+        (tmp_path / "test-show.jsonl").write_text(
+            "\n".join(json.dumps(r) for r in rows) + '\n{"action":'
+        )
+    output = StringIO()
+    with (
+        patch.object(feedback, "PUBLIC_FEEDBACK_DIRECTORY", tmp_path),
+        patch.dict(
+            os.environ,
+            {"REQUEST_URI": "/loop/test-show/feedback.cgi", "REQUEST_METHOD": "GET"},
+            clear=True,
+        ),
+        redirect_stdout(output),
+    ):
+        feedback.main()
+
+    headers, body = output.getvalue().split("\n\n", 1)
+    assert "Status: 200 OK" in headers
+    assert "Content-Type: application/json" in headers
+    assert json.loads(body) == ([like, dislike] if has_votes else [])

@@ -24,6 +24,16 @@
     audio { width: 100%; }
     .waveform { position: relative; margin-bottom: .75rem; }
     .waveform img { display: block; width: 100%; height: 4rem; }
+    .waveform-vote {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+    .vote-like { background: #187752; }
+    .vote-dislike { background: #b8202e; }
     .waveform input {
       appearance: none;
       position: absolute;
@@ -81,6 +91,7 @@
     <h1>$heading</h1>
     <div class="waveform" data-src="$waveform" hidden>
       <img alt="">
+      <div class="waveform-votes" aria-hidden="true"></div>
       <input type="range" min="0" step="any" value="0" aria-label="Seek in recording" disabled>
     </div>
     <audio controls loop preload="metadata" src="$source"
@@ -131,6 +142,7 @@
     const preferredUnheard = Number(audio.dataset.unheardMinutes) * 60;
     const waveform = document.querySelector(".waveform");
     const waveformImage = waveform.querySelector("img");
+    const voteMarks = waveform.querySelector(".waveform-votes");
     const playhead = waveform.querySelector("input");
 
     if (waveform.dataset.src) {
@@ -221,14 +233,25 @@
       status.textContent = "Could not save your feedback.";
     }
 
+    function markVote(action, position) {
+      if (!waveform.dataset.src || (action !== "like" && action !== "dislike")) return;
+      if (!Number.isInteger(position) || position < 0 || position > audio.duration) return;
+      const mark = document.createElement("span");
+      mark.className = "waveform-vote vote-" + action;
+      mark.style.left = (position / audio.duration * 100) + "%";
+      voteMarks.append(mark);
+    }
+
     function act(action) {
       const position = audio.currentTime;
+      const positionSeconds = Math.floor(position);
+      markVote(action, positionSeconds);
       status.textContent = "";
       if (audio.dataset.feedback) {
         fetch(audio.dataset.feedback, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action, position_seconds: Math.floor(position) }),
+          body: JSON.stringify({ action, position_seconds: positionSeconds }),
           keepalive: true
         }).then(response => {
           if (!response.ok) reportFailure();
@@ -249,7 +272,7 @@
       }
     }
 
-    audio.addEventListener("loadedmetadata", () => {
+    audio.addEventListener("loadedmetadata", async () => {
       if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
       const timestamp = new URLSearchParams(location.search).get("t");
       const match = timestamp?.match(/^(\d+):([0-5]\d):([0-5]\d)$$/);
@@ -266,7 +289,22 @@
       playhead.max = audio.duration;
       playhead.value = audio.currentTime;
       playhead.disabled = false;
-      for (const button of document.querySelectorAll(".buttons button")) button.disabled = false;
+      document.getElementById("skip").disabled = false;
+      document.getElementById("copy-link").disabled = false;
+      if (waveform.dataset.src && audio.dataset.feedback) {
+        try {
+          const response = await fetch(audio.dataset.feedback);
+          if (response.ok) {
+            for (const vote of await response.json()) {
+              markVote(vote.action, vote.position_seconds);
+            }
+          }
+        } catch {
+          // A failed snapshot does not prevent new votes or playback.
+        }
+      }
+      like.disabled = false;
+      document.getElementById("dislike").disabled = false;
     }, { once: true });
 
     document.getElementById("copy-link").addEventListener("click", async () => {

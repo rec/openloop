@@ -7,6 +7,8 @@ import re
 import sys
 from pathlib import Path
 
+PUBLIC_FEEDBACK_DIRECTORY = Path("/home/ax/playback-feedback")
+
 
 def reply(status: str, body: str, content_type: str = "text/plain") -> None:
     """Return a CGI response."""
@@ -38,13 +40,7 @@ def record_feedback(path: Path, origin: str, logging_excluded: bool) -> None:
     except (ValueError, RecursionError):
         reply("400 Bad Request", "Invalid feedback")
         return
-    if (
-        not isinstance(event, dict)
-        or event.keys() != {"action", "position_seconds"}
-        or event["action"] not in ("like", "dislike", "skip")
-        or type(event["position_seconds"]) is not int
-        or not 0 <= event["position_seconds"] <= 2**31 - 1
-    ):
+    if not valid_event(event):
         reply("400 Bad Request", "Invalid feedback")
         return
     line = (json.dumps(event, separators=(",", ":")) + "\n").encode()
@@ -54,8 +50,37 @@ def record_feedback(path: Path, origin: str, logging_excluded: bool) -> None:
     reply("200 OK", "Recorded")
 
 
+def valid_event(event: object) -> bool:
+    """Check that the event contains only an action and playback position."""
+    return (
+        isinstance(event, dict)
+        and event.keys() == {"action", "position_seconds"}
+        and event["action"] in ("like", "dislike", "skip")
+        and type(event["position_seconds"]) is int
+        and 0 <= event["position_seconds"] <= 2**31 - 1
+    )
+
+
+def read_votes(path: Path) -> list[dict[str, str | int]]:
+    """Read the public thumbs votes for one recording."""
+    votes: list[dict[str, str | int]] = []
+    try:
+        stream = path.open()
+    except FileNotFoundError:
+        return votes
+    with stream:
+        for line in stream:
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if valid_event(event) and event["action"] != "skip":
+                votes.append(event)
+    return votes
+
+
 def main() -> None:
-    """Record feedback for the public project's exact CGI URL."""
+    """Read or record feedback at the public project's exact CGI URL."""
     match = re.fullmatch(
         r"/loop/([a-z0-9]+(?:-[a-z0-9]+)*)/feedback\.cgi",
         os.environ.get("REQUEST_URI", ""),
@@ -63,7 +88,10 @@ def main() -> None:
     if match is None:
         reply("404 Not Found", "Not found")
         return
-    path = Path("/home/ax/playback-feedback") / (match[1] + ".jsonl")
+    path = PUBLIC_FEEDBACK_DIRECTORY / (match[1] + ".jsonl")
+    if os.environ.get("REQUEST_METHOD") == "GET":
+        reply("200 OK", json.dumps(read_votes(path)), "application/json")
+        return
     # suEXEC preserves REDIRECT_STATUS and removes custom environment names.
     logging_excluded = os.environ.get("REDIRECT_STATUS") == "AX_FEEDBACK_NO_ACCESS_LOG"
     record_feedback(path, "https://ax.to", logging_excluded)

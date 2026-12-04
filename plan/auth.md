@@ -139,3 +139,7 @@ are disabled without that value. Use the player buttons to
 confirm that the show-specific `/home/ax/playback-feedback/<show-name>.jsonl`
 contains only the action and playback position, and that no corresponding
 POST is present in the access logs.
+
+The public player makes one GET to its show's feedback endpoint when it opens
+to draw saved thumbs-up and thumbs-down marks. The response includes only the
+action and playback position. The log file itself stays outside the web root.
