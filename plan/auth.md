@@ -136,10 +136,16 @@ SetEnvIfExpr "%{THE_REQUEST} =~ m#^POST /loop/[a-z0-9]+(-[a-z0-9]+)*/feedback[.]
 
 Apache suEXEC passes this server-set variable to the CGI. Feedback writes
 are disabled without that value. Use the player buttons to
-confirm that the show-specific `/home/ax/playback-feedback/<show-name>.jsonl`
-contains only the action and playback position, and that no corresponding
+confirm that the vote lines in `/home/ax/playback-feedback/<show-name>.jsonl`
+contain only the action and playback position, and that no corresponding
 POST is present in the access logs.
 
 The public player makes one GET to its show's feedback endpoint when it opens
 to draw saved thumbs-up and thumbs-down marks. The response includes only the
 action and playback position. The log file itself stays outside the web root.
+
+The public player also sends a `play` event with the starting playback
+position and a `stop` event with the ending position and `played_seconds`.
+The duration counts playback time and excludes buffering and seeks.
+These requests use the same access-log exclusion as votes and carry no
+listener identifier. Closing a tab uses the browser's best-effort delivery.

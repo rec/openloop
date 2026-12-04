@@ -51,13 +51,24 @@ def record_feedback(path: Path, origin: str, logging_excluded: bool) -> None:
 
 
 def valid_event(event: object) -> bool:
-    """Check that the event contains only an action and playback position."""
-    return (
-        isinstance(event, dict)
-        and event.keys() == {"action", "position_seconds"}
-        and event["action"] in ("like", "dislike", "skip")
-        and type(event["position_seconds"]) is int
-        and 0 <= event["position_seconds"] <= 2**31 - 1
+    """Allow only the documented anonymous event fields."""
+    if not isinstance(event, dict):
+        return False
+    position = event.get("position_seconds")
+    if type(position) is not int or not 0 <= position <= 2**31 - 1:
+        return False
+    if event.get("action") == "stop":
+        played = event.get("played_seconds")
+        return (
+            event.keys() == {"action", "position_seconds", "played_seconds"}
+            and (type(played) is int or type(played) is float)
+            and 0 <= played <= 2**31 - 1
+        )
+    return event.keys() == {"action", "position_seconds"} and event.get("action") in (
+        "like",
+        "dislike",
+        "skip",
+        "play",
     )
 
 
@@ -74,7 +85,7 @@ def read_votes(path: Path) -> list[dict[str, str | int]]:
                 event = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if valid_event(event) and event["action"] != "skip":
+            if valid_event(event) and event["action"] in ("like", "dislike"):
                 votes.append(event)
     return votes
 

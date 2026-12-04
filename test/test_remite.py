@@ -205,6 +205,17 @@ def test_mp3_player_uses_a_session_length_direct_hetzner_url(query: str) -> None
         ("1", b'{"action":"like","position_seconds":123}', "200 OK"),
         ("1", b'{"action":"dislike","position_seconds":123}', "200 OK"),
         ("1", b'{"action":"skip","position_seconds":123}', "200 OK"),
+        ("1", b'{"action":"play","position_seconds":123}', "200 OK"),
+        (
+            "1",
+            b'{"action":"stop","position_seconds":145,"played_seconds":22.5}',
+            "200 OK",
+        ),
+        (
+            "1",
+            b'{"action":"stop","position_seconds":145,"played_seconds":22,"id":"x"}',
+            "400 Bad Request",
+        ),
         (
             "1",
             b'{"action":"skip","position_seconds":123,"user":"totm"}',
@@ -260,7 +271,13 @@ def test_public_feedback_returns_only_the_requested_shows_thumb_votes(
     dislike = {"action": "dislike", "position_seconds": 503}
     (tmp_path / "other-show.jsonl").write_text(json.dumps(like) + "\n")
     if has_votes:
-        rows = [like, {"action": "skip", "position_seconds": 230}, dislike]
+        rows = [
+            like,
+            {"action": "skip", "position_seconds": 230},
+            {"action": "play", "position_seconds": 500},
+            {"action": "stop", "position_seconds": 503, "played_seconds": 3},
+            dislike,
+        ]
         (tmp_path / "test-show.jsonl").write_text(
             "\n".join(json.dumps(r) for r in rows) + '\n{"action":'
         )

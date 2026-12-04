@@ -235,6 +235,66 @@
       status.textContent = "Could not save your feedback.";
     }
 
+    function sendFeedback(event, onError = () => {}) {
+      if (!audio.dataset.feedback) return;
+      fetch(audio.dataset.feedback, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(event),
+        credentials: waveform.dataset.src ? "omit" : "same-origin",
+        referrerPolicy: "no-referrer",
+        keepalive: true
+      }).then(response => {
+        if (!response.ok) onError();
+      }, onError);
+    }
+
+    if (waveform.dataset.src && audio.dataset.feedback) {
+      let playback = null;
+
+      function startClock() {
+        if (playback && playback.runningSince === null && !audio.paused && !audio.seeking) {
+          playback.runningSince = performance.now();
+        }
+      }
+
+      function stopClock() {
+        if (playback && playback.runningSince !== null) {
+          playback.elapsed += performance.now() - playback.runningSince;
+          playback.runningSince = null;
+        }
+      }
+
+      function finishPlayback() {
+        if (!playback) return;
+        stopClock();
+        const playedSeconds = Math.round(playback.elapsed) / 1000;
+        playback = null;
+        sendFeedback({
+          action: "stop",
+          position_seconds: Math.floor(audio.currentTime),
+          played_seconds: playedSeconds
+        });
+      }
+
+      audio.addEventListener("play", () => {
+        playback = { elapsed: 0, runningSince: null };
+        sendFeedback({ action: "play", position_seconds: Math.floor(audio.currentTime) });
+      });
+      audio.addEventListener("playing", startClock);
+      audio.addEventListener("waiting", stopClock);
+      audio.addEventListener("seeking", stopClock);
+      audio.addEventListener("seeked", () => {
+        if (!audio.paused && audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+          startClock();
+        }
+      });
+      audio.addEventListener("pause", finishPlayback);
+      audio.addEventListener("ended", finishPlayback);
+      window.addEventListener("pagehide", finishPlayback);
+      window.addEventListener("openloop-player-close", finishPlayback);
+    }
+
     function resizeVoteMarks() {
       const { width, height } = voteMarks.getBoundingClientRect();
       voteMarks.width = Math.round(width * window.devicePixelRatio);
@@ -261,16 +321,7 @@
       const positionSeconds = Math.floor(position);
       markVote(action, positionSeconds);
       status.textContent = "";
-      if (audio.dataset.feedback) {
-        fetch(audio.dataset.feedback, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action, position_seconds: positionSeconds }),
-          keepalive: true
-        }).then(response => {
-          if (!response.ok) reportFailure();
-        }, reportFailure);
-      }
+      sendFeedback({ action, position_seconds: positionSeconds }, reportFailure);
       if (action === "like") {
         reward();
         return;
