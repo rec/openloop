@@ -6,12 +6,15 @@ from shutil import which
 from struct import unpack
 
 import pytest
+import tyro
 
-from scripts.mp3 import encode_mp3, read_master, read_session_identity, render_waveform
+from scripts import mp3
 
 
 @pytest.mark.skipif(which("ffmpeg") is None, reason="FFmpeg is required to encode MP3")
-def test_published_audio_uses_master_and_preserves_a_gap(tmp_path: Path) -> None:
+def test_build_only_caches_master_audio_and_preserves_a_gap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     rate = 48000
     records: list[dict[str, object]] = [
         {"type": "header", "started_at": "2026-11-28T16:45:03.454Z"}
@@ -40,16 +43,32 @@ def test_published_audio_uses_master_and_preserves_a_gap(tmp_path: Path) -> None
     (tmp_path / "session-record.jsonl").write_text(
         "".join(json.dumps(r) + "\n" for r in records)
     )
-    assert read_session_identity(tmp_path) == (
+    assert mp3.read_session_identity(tmp_path) == (
         "size probe arch",
         "2026-11-28T16:45:03.454Z",
     )
-    sample_rate, spans = read_master(tmp_path)
-    output = tmp_path / "show.mp3"
-    encode_mp3(spans, sample_rate, 160, output)
+    monkeypatch.setattr(mp3, "ROOT", tmp_path)
+    monkeypatch.setattr(mp3, "PLAYER", tmp_path)
+    publish = tyro.cli(mp3.PublishMp3, args=[str(tmp_path), "--no-upload"])
+    publish.run()
+    first = capsys.readouterr()
+    output = Path(first.out.strip())
+    assert output.parent == tmp_path / ".mp3-cache" / "size-probe-arch"
+    assert output.suffix == ".mp3"
+    assert "Encoding" in first.err
+
+    publish.run()
+    cached = capsys.readouterr()
+    assert cached.out == first.out
+    assert cached.err == ""
+
+    mp3.PublishMp3(session_directory=tmp_path, bitrate=128, no_upload=True).run()
+    alternate = Path(capsys.readouterr().out.strip())
+    assert set(output.parent.glob("*.mp3")) == {output, alternate}
+    assert alternate != output
 
     waveform = tmp_path / "waveform.svg"
-    render_waveform(output, 3.0, waveform)
+    mp3.render_waveform(output, 3.0, waveform)
     svg = waveform.read_text()
     assert 'viewBox="0 0 1000 100"' in svg
     assert "M166.5 " in svg and "M833.5 " in svg

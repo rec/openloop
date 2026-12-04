@@ -43,6 +43,9 @@ encodes the master audio locally with silence between recordings, and uploads
 the MP3 to the public `axto` Hetzner bucket using your existing AWS credentials.
 It publishes the player separately at `https://ax.to/loop/<show-name>`.
 The bitrate defaults to 160 kbps. Only the MP3 and player files are uploaded.
+Converted MP3s are kept under `.mp3-cache/<show-name>/` and reused when the
+source recordings, sample spans, and bitrate match. Add `--no-upload` to build
+the MP3 locally and print its path without publishing audio or HTML.
 To refresh an already published player's HTML without re-encoding or uploading
 its MP3, run the same command with `--player-only`.
 To share a specific playback position, append `?t=1:23:45` (hours, minutes,

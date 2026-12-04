@@ -1,5 +1,6 @@
 /build/
 /previews/
+/.mp3-cache/
 /secrets.toml
 /.venv/
 __pycache__/

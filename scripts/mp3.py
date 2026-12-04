@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 from datetime import UTC, datetime
+from hashlib import sha256
 from html import escape
 from math import ceil
 from pathlib import Path
@@ -42,15 +43,29 @@ class PublishMp3(BaseModel, frozen=True):
     """Refresh only the HTML for an already published session."""
     preview: bool = False
     """Build a local player and waveform without uploading anything."""
+    no_upload: bool = False
+    """Build the MP3 locally and print its path."""
 
     def run(self) -> None:
         if self.preview and self.player_only:
             raise ValueError("--preview and --player-only cannot be combined")
+        if self.no_upload and self.player_only:
+            raise ValueError("--no-upload and --player-only cannot be combined")
+        if self.no_upload and self.preview:
+            raise ValueError("--no-upload and --preview cannot be combined")
         session = self.session_directory.resolve()
         title, recorded_at = read_session_identity(session)
         slug = title.replace(" ", "-")
         if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
             raise ValueError(f"Cannot use {title!r} as a project directory")
+        audio = None
+        if not self.player_only:
+            rate, spans = read_master(session)
+            audio = cache_mp3(slug, spans, rate, self.bitrate)
+            if self.no_upload:
+                print(audio)
+                return
+            duration = (max(s.start + s.count for s in spans) - spans[0].start) / rate
         key = f"loop/{slug}/{slug}.mp3"
         source = f"https://{BUCKET}.{ENDPOINT}/{key}"
         date = datetime.fromisoformat(recorded_at).astimezone(UTC).strftime("%Y/%m/%d")
@@ -71,23 +86,18 @@ class PublishMp3(BaseModel, frozen=True):
                 ),
                 encoding="utf-8",
             )
-            if self.player_only:
+            if audio is None:
                 verify_public_audio(key)
                 files, destination = page, WEB_ROOT + slug + "/"
             else:
-                print(f"Encoding {title}...", flush=True)
-                rate, spans = read_master(session)
-                audio = work / f"{slug}.mp3"
-                encode_mp3(spans, rate, self.bitrate, audio)
-                end_frame = max(s.start + s.count for s in spans)
-                duration = (end_frame - spans[0].start) / rate
                 waveform = project / "waveform.svg"
                 print("Rendering waveform...", flush=True)
                 render_waveform(audio, duration, waveform)
                 if self.preview:
                     preview = ROOT / "previews" / slug
                     preview.mkdir(parents=True, exist_ok=True)
-                    for asset in (audio, waveform, page):
+                    copy2(audio, preview / f"{slug}.mp3")
+                    for asset in (waveform, page):
                         move(asset, preview / asset.name)
                     print((preview / page.name).as_uri())
                     return
@@ -123,6 +133,28 @@ class AudioSpan(BaseModel, frozen=True):
 
 class MasterSpan(AudioSpan, frozen=True):
     path: Path
+
+
+def cache_mp3(slug: str, spans: list[MasterSpan], rate: int, bitrate: int) -> Path:
+    """Reuse a conversion while its master spans and source files match."""
+    files: dict[str, tuple[int, int]] = {}
+    for path in dict.fromkeys(s.path for s in spans):
+        stat = path.stat()
+        files[str(path)] = (stat.st_size, stat.st_mtime_ns)
+    inputs = json.dumps(
+        [rate, [s.model_dump(mode="json") for s in spans], files], sort_keys=True
+    )
+    digest = sha256(inputs.encode()).hexdigest()
+    directory = ROOT / ".mp3-cache" / slug
+    audio = directory / f"{bitrate}-{digest}.mp3"
+    if not audio.is_file():
+        print(f"Encoding {slug}...", file=sys.stderr, flush=True)
+        directory.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=directory) as work:
+            output = Path(work) / audio.name
+            encode_mp3(spans, rate, bitrate, output)
+            output.replace(audio)
+    return audio
 
 
 def read_session_identity(session: Path) -> tuple[str, str]:
