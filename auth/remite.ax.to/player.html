@@ -202,9 +202,18 @@
 
     audio.addEventListener("loadedmetadata", () => {
       if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
-      const start = audio.duration > 900 ? 600 : 0;
-      const end = audio.duration > 900 ? audio.duration - 300 : audio.duration;
-      audio.currentTime = start + Math.random() * (end - start);
+      const timestamp = new URLSearchParams(location.search).get("t");
+      const match = timestamp?.match(/^(\d+):([0-5]\d):([0-5]\d)$$/);
+      const requested = match
+        ? Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])
+        : NaN;
+      if (requested < audio.duration) {
+        audio.currentTime = requested;
+      } else {
+        const start = audio.duration > 900 ? 600 : 0;
+        const end = audio.duration > 900 ? audio.duration - 300 : audio.duration;
+        audio.currentTime = start + Math.random() * (end - start);
+      }
       for (const button of document.querySelectorAll(".buttons button")) button.disabled = false;
     }, { once: true });
 

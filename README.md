@@ -45,6 +45,8 @@ It publishes the player separately at `https://ax.to/loop/<show-name>`.
 The bitrate defaults to 160 kbps. Only the MP3 and player files are uploaded.
 To refresh an already published player's HTML without re-encoding or uploading
 its MP3, run the same command with `--player-only`.
+To share a specific playback position, append `?t=1:23:45` (hours, minutes,
+seconds) to the player URL. Visitors can press Play to begin at that position.
 
 The input is a recs session directory containing `session-record.jsonl` and its
 master audio files. The command uses a named master/main track if available,
