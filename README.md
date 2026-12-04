@@ -47,6 +47,10 @@ To refresh an already published player's HTML without re-encoding or uploading
 its MP3, run the same command with `--player-only`.
 To share a specific playback position, append `?t=1:23:45` (hours, minutes,
 seconds) to the player URL. Visitors can press Play to begin at that position.
+Publishing also generates a waveform from the MP3 and uploads it with the
+player. To try the waveform locally, run the session command with `--preview`
+and open the printed file URL. The generated player, waveform, and MP3 are
+saved in `previews/<show-name>/`. This mode makes no uploads or feedback requests.
 
 The input is a recs session directory containing `session-record.jsonl` and its
 master audio files. The command uses a named master/main track if available,

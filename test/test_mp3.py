@@ -7,7 +7,7 @@ from struct import unpack
 
 import pytest
 
-from scripts.mp3 import encode_mp3, read_master, read_session_identity
+from scripts.mp3 import encode_mp3, read_master, read_session_identity, render_waveform
 
 
 @pytest.mark.skipif(which("ffmpeg") is None, reason="FFmpeg is required to encode MP3")
@@ -47,6 +47,13 @@ def test_published_audio_uses_master_and_preserves_a_gap(tmp_path: Path) -> None
     sample_rate, spans = read_master(tmp_path)
     output = tmp_path / "show.mp3"
     encode_mp3(spans, sample_rate, 160, output)
+
+    waveform = tmp_path / "waveform.svg"
+    render_waveform(output, 3.0, waveform)
+    svg = waveform.read_text()
+    assert 'viewBox="0 0 1000 100"' in svg
+    assert "M166.5 " in svg and "M833.5 " in svg
+    assert "M500.5 " not in svg
 
     decoded = tmp_path / "decoded.wav"
     subprocess.run(

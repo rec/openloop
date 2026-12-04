@@ -6,8 +6,9 @@ import subprocess
 import sys
 from datetime import UTC, datetime
 from html import escape
+from math import ceil
 from pathlib import Path
-from shutil import copy2
+from shutil import copy2, move
 from string import Template
 from tempfile import TemporaryDirectory
 from threading import Lock
@@ -29,6 +30,8 @@ ENDPOINT = f"{REGION}.your-objectstorage.com"
 WEB_ROOT = "root@server.swirly.com:~ax/public_html/loop/"
 PCM_FRAME_BYTES = 4
 BLOCK_BYTES = 256 * 1024
+MP3_SAMPLE_RATE = 48000
+WAVEFORM_COLUMNS = 1000
 
 
 class PublishMp3(BaseModel, frozen=True):
@@ -37,8 +40,12 @@ class PublishMp3(BaseModel, frozen=True):
     """Constant MP3 bitrate in kilobits per second."""
     player_only: bool = False
     """Refresh only the HTML for an already published session."""
+    preview: bool = False
+    """Build a local player and waveform without uploading anything."""
 
     def run(self) -> None:
+        if self.preview and self.player_only:
+            raise ValueError("--preview and --player-only cannot be combined")
         session = self.session_directory.resolve()
         title, recorded_at = read_session_identity(session)
         slug = title.replace(" ", "-")
@@ -56,8 +63,9 @@ class PublishMp3(BaseModel, frozen=True):
                 Template((PLAYER / "player.html").read_text()).substitute(
                     title=escape(f"{date} - {title}"),
                     heading=escape(f"{title} - {recorded_at}"),
-                    source=escape(source),
-                    feedback=f"/loop/{slug}/feedback.cgi",
+                    source=f"{slug}.mp3" if self.preview else escape(source),
+                    feedback="" if self.preview else f"/loop/{slug}/feedback.cgi",
+                    waveform="waveform.svg",
                     skip_minutes=10,
                     unheard_minutes=10,
                 ),
@@ -71,6 +79,18 @@ class PublishMp3(BaseModel, frozen=True):
                 rate, spans = read_master(session)
                 audio = work / f"{slug}.mp3"
                 encode_mp3(spans, rate, self.bitrate, audio)
+                end_frame = max(s.start + s.count for s in spans)
+                duration = (end_frame - spans[0].start) / rate
+                waveform = project / "waveform.svg"
+                print("Rendering waveform...", flush=True)
+                render_waveform(audio, duration, waveform)
+                if self.preview:
+                    preview = ROOT / "previews" / slug
+                    preview.mkdir(parents=True, exist_ok=True)
+                    for asset in (audio, waveform, page):
+                        move(asset, preview / asset.name)
+                    print((preview / page.name).as_uri())
+                    return
                 copy2(ROOT / "auth/ax.to/player.htaccess", project / ".htaccess")
                 cgi = project / "feedback.cgi"
                 copy2(PLAYER / "playback_feedback.py", cgi)
@@ -202,7 +222,7 @@ def encode_mp3(spans: list[MasterSpan], rate: int, bitrate: int, output: Path) -
         "-i",
         "pipe:0",
         "-ar",
-        "48000",
+        str(MP3_SAMPLE_RATE),
         "-c:a",
         "libmp3lame",
         "-b:a",
@@ -265,6 +285,45 @@ def encode_mp3(spans: list[MasterSpan], rate: int, bitrate: int, output: Path) -
                 cursor = span.start + span.count
         if encoder.wait():
             raise subprocess.CalledProcessError(encoder.returncode, command)
+
+
+def render_waveform(audio: Path, duration: float, output: Path) -> None:
+    """Measure peak amplitude in equal time bins and render a compact SVG."""
+    samples = max(1, ceil(duration * MP3_SAMPLE_RATE / WAVEFORM_COLUMNS))
+    peak_key = "lavfi.astats.Overall.Peak_level"
+    filters = (
+        f"asetnsamples=n={samples}:p=0,"
+        "astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=Peak_level,"
+        f"ametadata=mode=print:key={peak_key}:file=-"
+    )
+    stats = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(audio), "-af", filters, "-f", "null", "-"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    peaks = [
+        10 ** (float(line.split("=", 1)[1]) / 20)
+        for line in stats.stdout.splitlines()
+        if line.startswith(peak_key + "=")
+    ]
+    if not peaks:
+        raise ValueError(f"No waveform peaks were found in {audio}")
+    maximum = max(peaks) or 1
+    bars = [
+        f"M{i + 0.5} {50 - height:.1f}v{2 * height:.1f}"
+        for i, p in enumerate(peaks)
+        if (height := round(46 * p / maximum, 1)) > 0
+    ]
+    path = " ".join(bars)
+    output.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" '
+        f'viewBox="0 0 {len(peaks)} 100" preserveAspectRatio="none">'
+        f'<path d="M0 50H{len(peaks)}" stroke="#d3d9d7" '
+        'vector-effect="non-scaling-stroke"/>'
+        f'<path d="{path}" stroke="#47635d" stroke-width="1"/></svg>\n',
+        encoding="utf-8",
+    )
 
 
 def upload_audio(audio: Path, key: str) -> None:

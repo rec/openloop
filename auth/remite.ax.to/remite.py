@@ -108,6 +108,7 @@ def playback_page(config: ModuleType, key: str) -> str:
         heading=escape(PurePosixPath(key).name),
         source=escape(presigned_url(config, key, expires_in=12 * 60 * 60)),
         feedback="/feedback",
+        waveform="",
         skip_minutes=int(getattr(config, "MINIMUM_SKIP_MINUTES", 10)),
         unheard_minutes=int(getattr(config, "PREFERRED_UNHEARD_MINUTES", 10)),
     )

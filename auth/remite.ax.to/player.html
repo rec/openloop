@@ -22,6 +22,31 @@
     .embedded h1 { margin: 0 0 .75rem; font-size: 1.25rem; line-height: 1.35; }
     .embedded #status:empty { display: none; }
     audio { width: 100%; }
+    .waveform { position: relative; margin-bottom: .75rem; }
+    .waveform img { display: block; width: 100%; height: 4rem; }
+    .waveform input {
+      appearance: none;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    .waveform input::-webkit-slider-thumb {
+      appearance: none;
+      width: 3px;
+      height: 4rem;
+      background: #187752;
+    }
+    .waveform input::-moz-range-thumb {
+      width: 3px;
+      height: 4rem;
+      border: 0;
+      border-radius: 0;
+      background: #187752;
+    }
     .buttons { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
     .buttons button {
       display: grid;
@@ -54,6 +79,10 @@
 <body>
   <main>
     <h1>$heading</h1>
+    <div class="waveform" data-src="$waveform" hidden>
+      <img alt="">
+      <input type="range" min="0" step="any" value="0" aria-label="Seek in recording" disabled>
+    </div>
     <audio controls loop preload="metadata" src="$source"
            data-feedback="$feedback"
            data-skip-minutes="$skip_minutes" data-unheard-minutes="$unheard_minutes"></audio>
@@ -100,6 +129,16 @@
     const like = document.getElementById("like");
     const minimumSkip = Number(audio.dataset.skipMinutes) * 60;
     const preferredUnheard = Number(audio.dataset.unheardMinutes) * 60;
+    const waveform = document.querySelector(".waveform");
+    const waveformImage = waveform.querySelector("img");
+    const playhead = waveform.querySelector("input");
+
+    if (waveform.dataset.src) {
+      waveformImage.addEventListener("load", () => { waveform.hidden = false; }, { once: true });
+      waveformImage.src = waveform.dataset.src;
+      audio.addEventListener("timeupdate", () => { playhead.value = audio.currentTime; });
+      playhead.addEventListener("input", () => { audio.currentTime = playhead.valueAsNumber; });
+    }
 
     const frame = window.frameElement;
     if (frame?.closest(".player-embed")) {
@@ -185,14 +224,16 @@
     function act(action) {
       const position = audio.currentTime;
       status.textContent = "";
-      fetch(audio.dataset.feedback, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, position_seconds: Math.floor(position) }),
-        keepalive: true
-      }).then(response => {
-        if (!response.ok) reportFailure();
-      }, reportFailure);
+      if (audio.dataset.feedback) {
+        fetch(audio.dataset.feedback, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action, position_seconds: Math.floor(position) }),
+          keepalive: true
+        }).then(response => {
+          if (!response.ok) reportFailure();
+        }, reportFailure);
+      }
       if (action === "like") {
         reward();
         return;
@@ -222,6 +263,9 @@
         const end = audio.duration > 900 ? audio.duration - 300 : audio.duration;
         audio.currentTime = start + Math.random() * (end - start);
       }
+      playhead.max = audio.duration;
+      playhead.value = audio.currentTime;
+      playhead.disabled = false;
       for (const button of document.querySelectorAll(".buttons button")) button.disabled = false;
     }, { once: true });
 
