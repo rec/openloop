@@ -50,6 +50,13 @@ To refresh an already published player's HTML without re-encoding or uploading
 its MP3, run the same command with `--player-only`.
 To share a specific playback position, append `?t=1:23:45` (hours, minutes,
 seconds) to the player URL. Visitors can press Play to begin at that position.
+
+Run `uv run scripts/player_stats.py` for Size Probe Arch's page loads, play
+starts, and recorded listening times. Pass a different player's URL slug
+to report on that show. The command uses the existing SSH access to
+`server.swirly.com`. It counts retained Apache logs and anonymous play and
+stop events. Repeat visits and plays count separately, and listening time
+only includes stop events that reached the server.
 Publishing also generates a waveform from the MP3 and uploads it with the
 player. To try the waveform locally, run the session command with `--preview`
 and open the printed file URL. The generated player, waveform, and MP3 are
