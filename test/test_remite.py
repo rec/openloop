@@ -277,7 +277,11 @@ def test_public_feedback_returns_only_the_requested_shows_thumb_votes(
     load_remite()
     feedback = sys.modules["playback_feedback"]
     like = {"action": "like", "position_seconds": 108}
-    dislike = {"action": "dislike", "position_seconds": 503}
+    dislike = {
+        "action": "dislike",
+        "position_seconds": 503,
+        "timestamp": "2026-12-06T14:00:00.123+00:00",
+    }
     (tmp_path / "other-show.jsonl").write_text(json.dumps(like) + "\n")
     if has_votes:
         rows = [
@@ -285,7 +289,7 @@ def test_public_feedback_returns_only_the_requested_shows_thumb_votes(
             {"action": "skip", "position_seconds": 230},
             {"action": "play", "position_seconds": 500},
             {"action": "stop", "position_seconds": 503, "played_seconds": 3},
-            {**dislike, "timestamp": "2026-12-06T14:00:00.123+00:00"},
+            dislike,
         ]
         (tmp_path / "test-show.jsonl").write_text(
             "\n".join(json.dumps(r) for r in rows) + '\n{"action":'

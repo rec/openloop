@@ -143,8 +143,9 @@ and that no corresponding
 POST is present in the access logs.
 
 The public player makes one GET to its show's feedback endpoint when it opens
-to draw saved thumbs-up and thumbs-down marks. The response includes only the
-action and playback position. The log file itself stays outside the web root.
+to draw saved thumbs-up and thumbs-down marks. The response includes the
+action, playback position, and UTC timestamp when available. The log file
+itself stays outside the web root.
 
 The public player also sends a `play` event with the starting playback
 position and a `stop` event with the ending position and `played_seconds`.
@@ -152,5 +153,4 @@ The duration counts playback time and excludes buffering and seeks.
 These requests use the same access-log exclusion as votes and carry no
 listener identifier. Closing a tab uses the browser's best-effort delivery.
 The server adds a UTC `timestamp` when it saves each event. Older records
-have no timestamp. The listening report counts both without changing its
-output, and the public vote response omits timestamps.
+have no timestamp. The listening report counts both without changing its output.

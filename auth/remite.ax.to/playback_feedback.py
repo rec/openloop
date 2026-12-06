@@ -87,9 +87,12 @@ def read_votes(path: Path) -> list[dict[str, str | int]]:
                 event = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if isinstance(event, dict):
-                event.pop("timestamp", None)
+            if not isinstance(event, dict):
+                continue
+            timestamp = event.pop("timestamp", None)
             if valid_event(event) and event["action"] in ("like", "dislike"):
+                if isinstance(timestamp, str):
+                    event["timestamp"] = timestamp
                 votes.append(event)
     return votes
 
