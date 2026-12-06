@@ -2,6 +2,7 @@ import json
 import os
 import sys
 from contextlib import redirect_stdout
+from datetime import datetime, timedelta
 from importlib.util import module_from_spec, spec_from_file_location
 from io import BytesIO, StringIO, TextIOWrapper
 from pathlib import Path
@@ -208,6 +209,11 @@ def test_mp3_player_uses_a_session_length_direct_hetzner_url(query: str) -> None
         ("1", b'{"action":"play","position_seconds":123}', "200 OK"),
         (
             "1",
+            b'{"action":"play","position_seconds":123,"timestamp":"supplied"}',
+            "400 Bad Request",
+        ),
+        (
+            "1",
             b'{"action":"stop","position_seconds":145,"played_seconds":22.5}',
             "200 OK",
         ),
@@ -254,7 +260,10 @@ def test_feedback_stores_only_anonymous_events_when_access_logging_is_excluded(
 
     assert f"Status: {status}" in output.getvalue()
     if status == "200 OK":
-        assert feedback.read_bytes() == body + b"\n"
+        event = json.loads(feedback.read_text())
+        timestamp = datetime.fromisoformat(event.pop("timestamp"))
+        assert timestamp.utcoffset() == timedelta(0)
+        assert event == json.loads(body)
         if os.name == "posix":
             assert feedback.stat().st_mode & 0o777 == 0o600
     else:
@@ -276,7 +285,7 @@ def test_public_feedback_returns_only_the_requested_shows_thumb_votes(
             {"action": "skip", "position_seconds": 230},
             {"action": "play", "position_seconds": 500},
             {"action": "stop", "position_seconds": 503, "played_seconds": 3},
-            dislike,
+            {**dislike, "timestamp": "2026-12-06T14:00:00.123+00:00"},
         ]
         (tmp_path / "test-show.jsonl").write_text(
             "\n".join(json.dumps(r) for r in rows) + '\n{"action":'

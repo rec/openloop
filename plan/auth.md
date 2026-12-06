@@ -104,8 +104,9 @@ contain no corresponding POST entries. Apache's `CustomLog` exclusion
 belongs in the virtual host configuration, outside `.htaccess`.
 
 The CGI user creates `/home/remite/playback-feedback.jsonl` with mode
-`0600`. Each line contains only `action` (`like`, `dislike`, or `skip`)
-and `position_seconds`, measured before any jump. The file is shared by
+`0600`. Vote lines contain `action` (`like`, `dislike`, or `skip`) and
+`position_seconds`, measured before any jump. New lines also include a
+server-generated UTC `timestamp`. The file is shared by
 the player links. For a meaningful review of a single show, circulate that
 show's link during the review. No recording ID is added to the events.
 
@@ -137,7 +138,8 @@ SetEnvIfExpr "%{THE_REQUEST} =~ m#^POST /loop/[a-z0-9]+(-[a-z0-9]+)*/feedback[.]
 Apache suEXEC passes this server-set variable to the CGI. Feedback writes
 are disabled without that value. Use the player buttons to
 confirm that the vote lines in `/home/ax/playback-feedback/<show-name>.jsonl`
-contain only the action and playback position, and that no corresponding
+contain only the action, playback position, and UTC timestamp for new votes,
+and that no corresponding
 POST is present in the access logs.
 
 The public player makes one GET to its show's feedback endpoint when it opens
@@ -149,3 +151,6 @@ position and a `stop` event with the ending position and `played_seconds`.
 The duration counts playback time and excludes buffering and seeks.
 These requests use the same access-log exclusion as votes and carry no
 listener identifier. Closing a tab uses the browser's best-effort delivery.
+The server adds a UTC `timestamp` when it saves each event. Older records
+have no timestamp. The listening report counts both without changing its
+output, and the public vote response omits timestamps.

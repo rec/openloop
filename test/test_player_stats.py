@@ -42,7 +42,17 @@ def test_player_stats_use_recorded_durations_instead_of_position_differences(
         {"action": "play", "position_seconds": 2000},
         {"action": "like", "position_seconds": 2002},
         {"action": "stop", "position_seconds": 7800, "played_seconds": 12.5},
-        {"action": "play", "position_seconds": 8000},
+        {
+            "action": "play",
+            "position_seconds": 8000,
+            "timestamp": "2026-12-06T14:00:00.000+00:00",
+        },
+        {
+            "action": "stop",
+            "position_seconds": 8003,
+            "played_seconds": 3,
+            "timestamp": "2026-12-06T14:00:03.000+00:00",
+        },
     ]
     log.write_text("".join(json.dumps(e) + "\n" for e in events) + '{"action":')
-    assert playback_events(log) == (2, [12.5])
+    assert playback_events(log) == (2, [12.5, 3])

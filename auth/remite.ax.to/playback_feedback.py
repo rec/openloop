@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Store only the action and position from an anonymous player request."""
+"""Store timestamped anonymous playback events."""
 
 import json
 import os
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 PUBLIC_FEEDBACK_DIRECTORY = Path("/home/ax/playback-feedback")
@@ -43,6 +44,7 @@ def record_feedback(path: Path, origin: str, logging_excluded: bool) -> None:
     if not valid_event(event):
         reply("400 Bad Request", "Invalid feedback")
         return
+    event["timestamp"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
     line = (json.dumps(event, separators=(",", ":")) + "\n").encode()
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     with os.fdopen(fd, "wb", buffering=0) as stream:
@@ -85,6 +87,8 @@ def read_votes(path: Path) -> list[dict[str, str | int]]:
                 event = json.loads(line)
             except json.JSONDecodeError:
                 continue
+            if isinstance(event, dict):
+                event.pop("timestamp", None)
             if valid_event(event) and event["action"] in ("like", "dislike"):
                 votes.append(event)
     return votes
