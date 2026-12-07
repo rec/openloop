@@ -209,6 +209,11 @@ def test_mp3_player_uses_a_session_length_direct_hetzner_url(query: str) -> None
         ("1", b'{"action":"play","position_seconds":123}', "200 OK"),
         (
             "1",
+            b'{"action":"like","position_seconds":123,"receipt":"not-a-stop"}',
+            "400 Bad Request",
+        ),
+        (
+            "1",
             b'{"action":"play","position_seconds":123,"timestamp":"supplied"}',
             "400 Bad Request",
         ),
@@ -268,6 +273,50 @@ def test_feedback_stores_only_anonymous_events_when_access_logging_is_excluded(
             assert feedback.stat().st_mode & 0o777 == 0o600
     else:
         assert not feedback.exists()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="The CGI host uses POSIX file locks")
+def test_retried_stop_is_acknowledged_and_saved_only_once(tmp_path: Path) -> None:
+    load_remite()
+    feedback = sys.modules["playback_feedback"]
+    path = tmp_path / "test-show.jsonl"
+    event = {
+        "action": "stop",
+        "position_seconds": 145,
+        "played_seconds": 22.5,
+        "receipt": "d6aa1289-2f4d-40c3-804b-97704c56186a",
+    }
+
+    def submit(payload: dict[str, str | float]) -> str:
+        body = json.dumps(payload).encode()
+        output = StringIO()
+        with (
+            patch.object(feedback, "PUBLIC_FEEDBACK_DIRECTORY", tmp_path),
+            patch.dict(
+                os.environ,
+                {
+                    "REQUEST_URI": "/loop/test-show/feedback.cgi",
+                    "REQUEST_METHOD": "POST",
+                    "CONTENT_LENGTH": str(len(body)),
+                    "HTTP_ORIGIN": "https://ax.to",
+                    "REDIRECT_STATUS": "AX_FEEDBACK_NO_ACCESS_LOG",
+                },
+                clear=True,
+            ),
+            patch("sys.stdin", TextIOWrapper(BytesIO(body))),
+            redirect_stdout(output),
+        ):
+            feedback.main()
+        return output.getvalue()
+
+    assert "Status: 200 OK" in submit(event)
+    first_write = path.read_bytes()
+    assert "Status: 200 OK" in submit(event)
+    assert path.read_bytes() == first_write
+    other = {**event, "receipt": "1d71e54b-ca71-4f4f-8938-c3bbac1a9607"}
+    assert "Status: 200 OK" in submit(other)
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    assert [r["receipt"] for r in rows] == [event["receipt"], other["receipt"]]
 
 
 @pytest.mark.parametrize("has_votes", [False, True])

@@ -235,7 +235,7 @@
       status.textContent = "Could not save your feedback.";
     }
 
-    function sendFeedback(event, onError = () => {}) {
+    function sendFeedback(event, onError = () => {}, onSuccess = () => {}) {
       if (!audio.dataset.feedback) return;
       fetch(audio.dataset.feedback, {
         method: "POST",
@@ -245,12 +245,44 @@
         referrerPolicy: "no-referrer",
         keepalive: true
       }).then(response => {
-        if (!response.ok) onError();
+        if (response.ok) onSuccess();
+        else onError();
       }, onError);
     }
 
     if (waveform.dataset.src && audio.dataset.feedback) {
       let playback = null;
+      const queuePrefix = "openloop-stop:" + audio.dataset.feedback + ":";
+      const pending = new Set();
+      let storage;
+      try {
+        storage = window.localStorage;
+      } catch {
+        // Playback still works where local storage is unavailable.
+      }
+
+      function sendStop(event, key) {
+        if (pending.has(key)) return;
+        pending.add(key);
+        sendFeedback(event, () => { pending.delete(key); }, () => {
+          pending.delete(key);
+          storage?.removeItem(key);
+        });
+      }
+
+      function retryStops() {
+        if (!storage) return;
+        for (const key of Object.keys(storage)) {
+          if (key.startsWith(queuePrefix)) {
+            const value = storage.getItem(key);
+            if (value !== null) sendStop(JSON.parse(value), key);
+          }
+        }
+      }
+
+      retryStops();
+      window.addEventListener("online", retryStops);
+      window.addEventListener("pageshow", retryStops);
 
       function startClock() {
         if (playback && playback.runningSince === null && !audio.paused && !audio.seeking) {
@@ -270,11 +302,23 @@
         stopClock();
         const playedSeconds = Math.round(playback.elapsed) / 1000;
         playback = null;
-        sendFeedback({
+        const event = {
           action: "stop",
           position_seconds: Math.floor(audio.currentTime),
           played_seconds: playedSeconds
-        });
+        };
+        if (!globalThis.crypto?.randomUUID) {
+          sendFeedback(event);
+          return;
+        }
+        event.receipt = crypto.randomUUID();
+        const key = queuePrefix + event.receipt;
+        try {
+          storage?.setItem(key, JSON.stringify(event));
+        } catch {
+          // A full or disabled store must not prevent the immediate send.
+        }
+        sendStop(event, key);
       }
 
       audio.addEventListener("play", () => {

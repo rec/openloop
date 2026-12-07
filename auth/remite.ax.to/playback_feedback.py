@@ -46,10 +46,30 @@ def record_feedback(path: Path, origin: str, logging_excluded: bool) -> None:
         return
     event["timestamp"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
     line = (json.dumps(event, separators=(",", ":")) + "\n").encode()
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-    with os.fdopen(fd, "wb", buffering=0) as stream:
-        stream.write(line)
+    receipt = event.get("receipt")
+    if receipt is None:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(fd, "wb", buffering=0) as stream:
+            stream.write(line)
+    elif not append_stop_once(path, receipt, line):
+        reply("200 OK", "Already recorded")
+        return
     reply("200 OK", "Recorded")
+
+
+def append_stop_once(path: Path, receipt: str, line: bytes) -> bool:
+    """Keep the receipt check and append under one lock on the Unix CGI host."""
+    from fcntl import LOCK_EX, flock
+
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(fd, "a+b", buffering=0) as stream:
+        flock(stream, LOCK_EX)
+        needle = f'"receipt":"{receipt}"'.encode()
+        stream.seek(0)
+        if any(needle in row for row in stream):
+            return False
+        stream.write(line)
+    return True
 
 
 def valid_event(event: object) -> bool:
@@ -61,8 +81,17 @@ def valid_event(event: object) -> bool:
         return False
     if event.get("action") == "stop":
         played = event.get("played_seconds")
+        fields = {"action", "position_seconds", "played_seconds"}
+        if "receipt" in event:
+            receipt = event["receipt"]
+            if not isinstance(receipt, str) or not re.fullmatch(
+                r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+                receipt,
+            ):
+                return False
+            fields.add("receipt")
         return (
-            event.keys() == {"action", "position_seconds", "played_seconds"}
+            event.keys() == fields
             and (type(played) is int or type(played) is float)
             and 0 <= played <= 2**31 - 1
         )
