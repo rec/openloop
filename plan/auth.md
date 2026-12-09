@@ -159,3 +159,9 @@ The browser queues each Stop locally and retries an unacknowledged Stop when
 the same player opens again or the connection comes back. A random receipt
 belongs to just one Stop and is reused only for retries of that event. The
 server writes each receipt once, and receipts stay out of the public vote feed.
+
+At the end of the audio the player records a Stop with `completed_pass: true`
+and automatically restarts from the beginning. Its duration is the time
+actually played since the last start or loop, which can be shorter than the
+show. The report includes that duration in its existing Stop totals. An
+automatic restart does not add a Play click.

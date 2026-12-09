@@ -82,6 +82,10 @@ def valid_event(event: object) -> bool:
     if event.get("action") == "stop":
         played = event.get("played_seconds")
         fields = {"action", "position_seconds", "played_seconds"}
+        if "completed_pass" in event:
+            if event["completed_pass"] is not True:
+                return False
+            fields.add("completed_pass")
         if "receipt" in event:
             receipt = event["receipt"]
             if not isinstance(receipt, str) or not re.fullmatch(

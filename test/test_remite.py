@@ -284,6 +284,7 @@ def test_retried_stop_is_acknowledged_and_saved_only_once(tmp_path: Path) -> Non
         "action": "stop",
         "position_seconds": 145,
         "played_seconds": 22.5,
+        "completed_pass": True,
         "receipt": "d6aa1289-2f4d-40c3-804b-97704c56186a",
     }
 
@@ -317,6 +318,7 @@ def test_retried_stop_is_acknowledged_and_saved_only_once(tmp_path: Path) -> Non
     assert "Status: 200 OK" in submit(other)
     rows = [json.loads(line) for line in path.read_text().splitlines()]
     assert [r["receipt"] for r in rows] == [event["receipt"], other["receipt"]]
+    assert all(r["completed_pass"] is True for r in rows)
 
 
 @pytest.mark.parametrize("has_votes", [False, True])

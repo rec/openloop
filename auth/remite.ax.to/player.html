@@ -252,6 +252,9 @@
 
     if (waveform.dataset.src && audio.dataset.feedback) {
       let playback = null;
+      let restarting = false;
+      // Native looping skips the ended event. Restart after recording it.
+      audio.loop = false;
       const queuePrefix = "openloop-stop:" + audio.dataset.feedback + ":";
       const pending = new Set();
       let storage;
@@ -297,7 +300,7 @@
         }
       }
 
-      function finishPlayback() {
+      function finishPlayback(completedPass = false) {
         if (!playback) return;
         stopClock();
         const playedSeconds = Math.round(playback.elapsed) / 1000;
@@ -307,6 +310,7 @@
           position_seconds: Math.floor(audio.currentTime),
           played_seconds: playedSeconds
         };
+        if (completedPass) event.completed_pass = true;
         if (!globalThis.crypto?.randomUUID) {
           sendFeedback(event);
           return;
@@ -323,6 +327,10 @@
 
       audio.addEventListener("play", () => {
         playback = { elapsed: 0, runningSince: null };
+        if (restarting) {
+          restarting = false;
+          return;
+        }
         sendFeedback({ action: "play", position_seconds: Math.floor(audio.currentTime) });
       });
       audio.addEventListener("playing", startClock);
@@ -333,10 +341,18 @@
           startClock();
         }
       });
-      audio.addEventListener("pause", finishPlayback);
-      audio.addEventListener("ended", finishPlayback);
-      window.addEventListener("pagehide", finishPlayback);
-      window.addEventListener("openloop-player-close", finishPlayback);
+      audio.addEventListener("pause", () => {
+        if (!audio.ended) finishPlayback();
+      });
+      audio.addEventListener("ended", () => {
+        if (!playback) return;
+        finishPlayback(true);
+        restarting = true;
+        audio.currentTime = 0;
+        audio.play().catch(() => { restarting = false; });
+      });
+      window.addEventListener("pagehide", () => finishPlayback());
+      window.addEventListener("openloop-player-close", () => finishPlayback());
     }
 
     function resizeVoteMarks() {

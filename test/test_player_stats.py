@@ -51,6 +51,7 @@ def test_player_stats_use_recorded_durations_instead_of_position_differences(
             "action": "stop",
             "position_seconds": 8003,
             "played_seconds": 3,
+            "completed_pass": True,
             "receipt": "d6aa1289-2f4d-40c3-804b-97704c56186a",
             "timestamp": "2026-12-06T14:00:03.000+00:00",
         },
