@@ -155,10 +155,17 @@ listener identifier. Closing a tab uses the browser's best-effort delivery.
 The server adds a UTC `timestamp` when it saves each event. Older records
 have no timestamp. The listening report counts both without changing its output.
 
-The browser queues each Stop locally and retries an unacknowledged Stop when
-the same player opens again or the connection comes back. A random receipt
-belongs to just one Stop and is reused only for retries of that event. The
-server writes each receipt once, and receipts stay out of the public vote feed.
+The browser queues Stops and listening checkpoints locally and retries
+unacknowledged events when the same player opens again or the connection
+comes back. Each random receipt belongs to one event. The server writes
+each receipt once, and receipts stay out of the public vote feed.
+
+A checkpoint reports additional listening time after every 10 seconds of
+playback or when the page becomes hidden. It contains no playback position.
+Switching tabs keeps the audio playing. A Stop reports both the full duration
+and the portion not already included in checkpoints. The report uses the full
+duration for per-stop statistics and counts only the additional time toward
+the total. It still counts older Stop records that have only a full duration.
 
 At the end of the audio the player records a Stop with `completed_pass: true`
 and automatically restarts from the beginning. Its duration is the time

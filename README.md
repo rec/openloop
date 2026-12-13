@@ -55,8 +55,9 @@ Run `uv run scripts/player_stats.py` for Size Probe Arch's page loads, play
 starts, and recorded listening times. Pass a different player's URL slug
 to report on that show. The command uses the existing SSH access to
 `server.swirly.com`. It counts retained Apache logs and anonymous play and
-stop events. Repeat visits and plays count separately, and listening time
-only includes stop events that reached the server.
+stop events. Repeat visits and plays count separately. Total listening time
+includes checkpoints and stops that reached the server. Per-stop statistics
+use the full duration recorded by each stop.
 Publishing also generates a waveform from the MP3 and uploads it with the
 player. To try the waveform locally, run the session command with `--preview`
 and open the printed file URL. The generated player, waveform, and MP3 are

@@ -264,7 +264,7 @@
         // Playback still works where local storage is unavailable.
       }
 
-      function sendStop(event, key) {
+      function sendQueuedEvent(event, key) {
         if (pending.has(key)) return;
         pending.add(key);
         sendFeedback(event, () => { pending.delete(key); }, () => {
@@ -273,19 +273,19 @@
         });
       }
 
-      function retryStops() {
+      function retryPlaybackEvents() {
         if (!storage) return;
         for (const key of Object.keys(storage)) {
           if (key.startsWith(queuePrefix)) {
             const value = storage.getItem(key);
-            if (value !== null) sendStop(JSON.parse(value), key);
+            if (value !== null) sendQueuedEvent(JSON.parse(value), key);
           }
         }
       }
 
-      retryStops();
-      window.addEventListener("online", retryStops);
-      window.addEventListener("pageshow", retryStops);
+      retryPlaybackEvents();
+      window.addEventListener("online", retryPlaybackEvents);
+      window.addEventListener("pageshow", retryPlaybackEvents);
 
       function startClock() {
         if (playback && playback.runningSince === null && !audio.paused && !audio.seeking) {
@@ -300,17 +300,7 @@
         }
       }
 
-      function finishPlayback(completedPass = false) {
-        if (!playback) return;
-        stopClock();
-        const playedSeconds = Math.round(playback.elapsed) / 1000;
-        playback = null;
-        const event = {
-          action: "stop",
-          position_seconds: Math.floor(audio.currentTime),
-          played_seconds: playedSeconds
-        };
-        if (completedPass) event.completed_pass = true;
+      function queuePlaybackEvent(event) {
         if (!globalThis.crypto?.randomUUID) {
           sendFeedback(event);
           return;
@@ -322,11 +312,36 @@
         } catch {
           // A full or disabled store must not prevent the immediate send.
         }
-        sendStop(event, key);
+        sendQueuedEvent(event, key);
+      }
+
+      function checkpoint(minimumMs) {
+        if (!playback) return;
+        const running = playback.runningSince === null ? 0 : performance.now() - playback.runningSince;
+        const totalMs = Math.round(playback.elapsed + running);
+        const deltaMs = totalMs - playback.reportedMs;
+        if (deltaMs <= 0 || deltaMs < minimumMs) return;
+        playback.reportedMs = totalMs;
+        queuePlaybackEvent({ action: "checkpoint", played_seconds: deltaMs / 1000 });
+      }
+
+      function finishPlayback(completedPass = false) {
+        if (!playback) return;
+        stopClock();
+        const totalMs = Math.round(playback.elapsed);
+        const event = {
+          action: "stop",
+          position_seconds: Math.floor(audio.currentTime),
+          played_seconds: totalMs / 1000,
+          played_delta_seconds: (totalMs - playback.reportedMs) / 1000
+        };
+        playback = null;
+        if (completedPass) event.completed_pass = true;
+        queuePlaybackEvent(event);
       }
 
       audio.addEventListener("play", () => {
-        playback = { elapsed: 0, runningSince: null };
+        playback = { elapsed: 0, reportedMs: 0, runningSince: null };
         if (restarting) {
           restarting = false;
           return;
@@ -334,6 +349,7 @@
         sendFeedback({ action: "play", position_seconds: Math.floor(audio.currentTime) });
       });
       audio.addEventListener("playing", startClock);
+      audio.addEventListener("timeupdate", () => checkpoint(10000));
       audio.addEventListener("waiting", stopClock);
       audio.addEventListener("seeking", stopClock);
       audio.addEventListener("seeked", () => {
@@ -351,7 +367,22 @@
         audio.currentTime = 0;
         audio.play().catch(() => { restarting = false; });
       });
-      window.addEventListener("pagehide", () => finishPlayback());
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") checkpoint(0);
+      });
+      window.addEventListener("pagehide", event => {
+        if (event.persisted) {
+          stopClock();
+          checkpoint(0);
+        } else {
+          finishPlayback();
+        }
+      });
+      window.addEventListener("pageshow", event => {
+        if (event.persisted && audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+          startClock();
+        }
+      });
       window.addEventListener("openloop-player-close", () => finishPlayback());
     }
 

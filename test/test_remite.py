@@ -207,6 +207,17 @@ def test_mp3_player_uses_a_session_length_direct_hetzner_url(query: str) -> None
         ("1", b'{"action":"dislike","position_seconds":123}', "200 OK"),
         ("1", b'{"action":"skip","position_seconds":123}', "200 OK"),
         ("1", b'{"action":"play","position_seconds":123}', "200 OK"),
+        ("1", b'{"action":"checkpoint","played_seconds":10.25}', "200 OK"),
+        (
+            "1",
+            b'{"action":"checkpoint","played_seconds":10,"position_seconds":123}',
+            "400 Bad Request",
+        ),
+        (
+            "1",
+            b'{"action":"stop","position_seconds":123,"played_seconds":10,"played_delta_seconds":11}',
+            "400 Bad Request",
+        ),
         (
             "1",
             b'{"action":"like","position_seconds":123,"receipt":"not-a-stop"}',
@@ -276,17 +287,20 @@ def test_feedback_stores_only_anonymous_events_when_access_logging_is_excluded(
 
 
 @pytest.mark.skipif(os.name != "posix", reason="The CGI host uses POSIX file locks")
-def test_retried_stop_is_acknowledged_and_saved_only_once(tmp_path: Path) -> None:
+@pytest.mark.parametrize("action", ["stop", "checkpoint"])
+def test_retried_playback_event_is_saved_only_once(tmp_path: Path, action: str) -> None:
     load_remite()
     feedback = sys.modules["playback_feedback"]
     path = tmp_path / "test-show.jsonl"
-    event = {
-        "action": "stop",
-        "position_seconds": 145,
+    event: dict[str, str | float] = {
+        "action": action,
         "played_seconds": 22.5,
-        "completed_pass": True,
         "receipt": "d6aa1289-2f4d-40c3-804b-97704c56186a",
     }
+    if action == "stop":
+        event.update(
+            position_seconds=145, played_delta_seconds=2.5, completed_pass=True
+        )
 
     def submit(payload: dict[str, str | float]) -> str:
         body = json.dumps(payload).encode()
@@ -318,7 +332,11 @@ def test_retried_stop_is_acknowledged_and_saved_only_once(tmp_path: Path) -> Non
     assert "Status: 200 OK" in submit(other)
     rows = [json.loads(line) for line in path.read_text().splitlines()]
     assert [r["receipt"] for r in rows] == [event["receipt"], other["receipt"]]
-    assert all(r["completed_pass"] is True for r in rows)
+    for row in rows:
+        assert row["action"] == action
+        if action == "stop":
+            assert row["completed_pass"] is True
+            assert row["played_delta_seconds"] == 2.5
 
 
 @pytest.mark.parametrize("has_votes", [False, True])

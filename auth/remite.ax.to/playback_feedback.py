@@ -51,13 +51,13 @@ def record_feedback(path: Path, origin: str, logging_excluded: bool) -> None:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
         with os.fdopen(fd, "wb", buffering=0) as stream:
             stream.write(line)
-    elif not append_stop_once(path, receipt, line):
+    elif not append_event_once(path, receipt, line):
         reply("200 OK", "Already recorded")
         return
     reply("200 OK", "Recorded")
 
 
-def append_stop_once(path: Path, receipt: str, line: bytes) -> bool:
+def append_event_once(path: Path, receipt: str, line: bytes) -> bool:
     """Keep the receipt check and append under one lock on the Unix CGI host."""
     from fcntl import LOCK_EX, flock
 
@@ -76,14 +76,29 @@ def valid_event(event: object) -> bool:
     """Allow only the documented anonymous event fields."""
     if not isinstance(event, dict):
         return False
-    position = event.get("position_seconds")
-    if type(position) is not int or not 0 <= position <= 2**31 - 1:
-        return False
-    if event.get("action") == "stop":
+    action = event.get("action")
+    if action != "checkpoint":
+        position = event.get("position_seconds")
+        if type(position) is not int or not 0 <= position <= 2**31 - 1:
+            return False
+    if action in ("stop", "checkpoint"):
         played = event.get("played_seconds")
-        fields = {"action", "position_seconds", "played_seconds"}
+        if not (type(played) is int or type(played) is float):
+            return False
+        if not 0 <= played <= 2**31 - 1:
+            return False
+        fields = {"action", "played_seconds"}
+        if action == "stop":
+            fields.add("position_seconds")
+            if "played_delta_seconds" in event:
+                delta = event["played_delta_seconds"]
+                if not (type(delta) is int or type(delta) is float):
+                    return False
+                if not 0 <= delta <= played:
+                    return False
+                fields.add("played_delta_seconds")
         if "completed_pass" in event:
-            if event["completed_pass"] is not True:
+            if action != "stop" or event["completed_pass"] is not True:
                 return False
             fields.add("completed_pass")
         if "receipt" in event:
@@ -94,11 +109,7 @@ def valid_event(event: object) -> bool:
             ):
                 return False
             fields.add("receipt")
-        return (
-            event.keys() == fields
-            and (type(played) is int or type(played) is float)
-            and 0 <= played <= 2**31 - 1
-        )
+        return event.keys() == fields
     return event.keys() == {"action", "position_seconds"} and event.get("action") in (
         "like",
         "dislike",

@@ -37,7 +37,7 @@ def test_player_stats_use_recorded_durations_instead_of_position_differences(
     tmp_path: Path,
 ) -> None:
     log = tmp_path / "test-show.jsonl"
-    assert playback_events(log) == (0, [])
+    assert playback_events(log) == (0, [], 0)
     events = [
         {"action": "play", "position_seconds": 2000},
         {"action": "like", "position_seconds": 2002},
@@ -47,14 +47,17 @@ def test_player_stats_use_recorded_durations_instead_of_position_differences(
             "position_seconds": 8000,
             "timestamp": "2026-12-06T14:00:00.000+00:00",
         },
+        {"action": "checkpoint", "played_seconds": 10},
         {
             "action": "stop",
             "position_seconds": 8003,
-            "played_seconds": 3,
+            "played_seconds": 13,
+            "played_delta_seconds": 3,
             "completed_pass": True,
             "receipt": "d6aa1289-2f4d-40c3-804b-97704c56186a",
             "timestamp": "2026-12-06T14:00:03.000+00:00",
         },
+        {"action": "checkpoint", "played_seconds": 4},
     ]
     log.write_text("".join(json.dumps(e) + "\n" for e in events) + '{"action":')
-    assert playback_events(log) == (2, [12.5, 3])
+    assert playback_events(log) == (2, [12.5, 13], 29.5)
