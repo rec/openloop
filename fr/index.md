@@ -8,4 +8,4 @@ Tout est diffusé, enregistré et préservé.
 
 Nous mixons d'une façon aujourd'hui, d'une autre demain.
 
-[Prochain spectacle : 28 novembre 2026, 18h - 22h au Diable Au Corps](rouen.md)
+[Prochain spectacle : 16 janvier 2027, 18h - 22h au Diable Au Corps](rouen.md)
